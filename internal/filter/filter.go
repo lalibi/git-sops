@@ -3,6 +3,7 @@ package filter
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"path/filepath"
 	"slices"
@@ -62,7 +63,12 @@ func Clean(g *gitx.Git, s *sopsx.Client, path string, input []byte) ([]byte, err
 		indexBlob = blob
 		// Decrypting tells ciphertext apart from plaintext that was committed
 		// before protection was enabled; both look identical to Git.
-		if plain, err := s.Decrypt(path, blob); err == nil {
+		plain, err := s.Decrypt(path, blob)
+		if keyErr := (*sopsx.KeyError)(nil); errors.As(err, &keyErr) {
+			// Without the key, unchanged plaintext would get fresh ciphertext and look modified.
+			return nil, fmt.Errorf("cannot compare '%s' with its staged version: %w", path, err)
+		}
+		if err == nil {
 			current, haveCurrent = plain, true
 
 			// Git fed the existing ciphertext back through clean.

@@ -60,6 +60,7 @@ Structured SOPS files expose field names. Paths, commit messages, public recipie
 | --- | --- |
 | Select paths, assign groups or inspect file formats | [Paths and recipients](docs/policies.md) |
 | Move machines, grant or revoke access, use worktrees or troubleshoot filters | [Working with an encrypted repository](docs/operations.md) |
+| Keep your age key encrypted at rest (DPAPI, passphrase, hardware) | [Protecting your age identity](docs/key-protection.md) |
 | Migrate git-crypt files or rewrite an existing history | [Migration and recovery](docs/migration.md) |
 
 ## Build and test

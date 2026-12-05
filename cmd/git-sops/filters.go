@@ -61,8 +61,7 @@ func sopsClient() (*sopsx.Client, error) {
 	if err != nil {
 		return nil, err
 	}
-	keyFile, _ := agekey.KeyFile()
-	return &sopsx.Client{Exe: sopsExe, KeyFile: keyFile}, nil
+	return &sopsx.Client{Exe: sopsExe, Keys: agekey.NewSource()}, nil
 }
 
 func newTextconvCommand() *cobra.Command {
@@ -154,9 +153,7 @@ func newVerifyCommand(o *setup.Options) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			keyFile, _ := agekey.KeyFile()
-
-			_, failures, err := filter.VerifyIndex(g, &sopsx.Client{Exe: sopsExe, KeyFile: keyFile})
+			_, failures, err := filter.VerifyIndex(g, &sopsx.Client{Exe: sopsExe})
 			if err != nil {
 				return err
 			}

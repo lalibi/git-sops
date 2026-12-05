@@ -14,6 +14,7 @@ import (
 	"github.com/lalibi/git-sops/internal/config"
 	"github.com/lalibi/git-sops/internal/filter"
 	"github.com/lalibi/git-sops/internal/gitx"
+	"github.com/lalibi/git-sops/internal/keyagent"
 	"github.com/lalibi/git-sops/internal/setup"
 	"github.com/lalibi/git-sops/internal/sopsx"
 	"github.com/lalibi/git-sops/internal/ui"
@@ -102,6 +103,30 @@ func identity(r *report, id *agekey.Identity) {
 		return
 	}
 	r.row(ui.StatusOK, "age identity", id.Recipient, id.KeyFile)
+
+	switch id.Kind {
+	case agekey.KindPlaintext:
+		r.row(ui.StatusInfo, "Key protection", "none: the private key is a plaintext file",
+			"Run `git-sops key protect` to encrypt it at rest.")
+	case agekey.KindPlugin:
+		r.row(ui.StatusOK, "Key protection", "age plugin (hardware or external key)")
+	case agekey.KindDPAPI:
+		r.row(ui.StatusOK, "Key protection", "DPAPI (unlocked by your Windows sign-in)")
+	case agekey.KindPassphrase:
+		if expires, err := keyagent.Status(); err == nil {
+			r.row(ui.StatusOK, "Key protection", "passphrase, unlocked until "+expires.Local().Format("15:04"),
+				"Run `git-sops key lock` to forget it sooner.")
+		} else {
+			r.row(ui.StatusInfo, "Key protection", "passphrase, locked",
+				"Decryption asks for the passphrase in a terminal, or run `git-sops key unlock` first (needed for IDEs).")
+		}
+	}
+	if id.Kind == agekey.KindPlaintext {
+		if protected, err := agekey.ProtectedCopy(); err == nil && protected != nil {
+			r.row(ui.StatusWarn, "Key protection", "a protected copy exists but the plaintext key file is still used", protected.Path,
+				"Back up the key, then run `git-sops key protect --delete-plaintext`.")
+		}
+	}
 }
 
 func repository(r *report, g *gitx.Git, sopsExe, root string, id *agekey.Identity) {
@@ -216,8 +241,7 @@ func authorized(r *report, id *agekey.Identity, managed *config.Managed) {
 }
 
 func indexCheck(r *report, g *gitx.Git, sopsExe string) {
-	keyFile, _ := agekey.KeyFile()
-	checked, failures, err := filter.VerifyIndex(g, &sopsx.Client{Exe: sopsExe, Dir: g.Dir, KeyFile: keyFile})
+	checked, failures, err := filter.VerifyIndex(g, &sopsx.Client{Exe: sopsExe, Dir: g.Dir})
 
 	switch {
 	case err != nil:

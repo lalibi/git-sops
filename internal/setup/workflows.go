@@ -68,12 +68,10 @@ func NewEnv(o Options) (*Env, error) {
 		return nil, err
 	}
 
-	keyFile, _ := agekey.KeyFile()
-
 	e := &Env{
 		Root:    root,
 		Git:     g,
-		Sops:    &sopsx.Client{Exe: sopsExe, Dir: root, KeyFile: keyFile},
+		Sops:    &sopsx.Client{Exe: sopsExe, Dir: root, Keys: agekey.NewSource()},
 		NoStage: o.NoStage,
 		Force:   o.Force,
 	}

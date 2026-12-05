@@ -30,6 +30,8 @@ Binary scanning identifies included code. Reachability through the Git filters r
 
 Keep the age private identity outside the repository. When git-sops creates or imports a key, it restricts the key file to the current account before writing key material. Back up the identity securely and keep a recovery recipient where appropriate.
 
+By default the identity is a plaintext file: any program running as you can read it, and so can anyone with a copy of your profile. `git-sops key protect` encrypts it at rest with DPAPI (Windows) or a passphrase. A protected identity is handed to each SOPS process in its environment and is never written back to disk. An unlocked passphrase identity is held in memory by a key agent until its TTL ends. Any process running as the same user can query that agent, so a passphrase limits exposure in time, not against code already running as you. Only a hardware-backed age plugin protects against that. [Protecting your age identity](docs/key-protection.md)
+
 ## Reporting an issue
 
 Use GitHub’s **Security → Report a vulnerability** option when available. If it is unavailable, open a public issue asking for a private contact. Keep the technical details private until you and the maintainer have agreed on disclosure. A report can use a temporary repository, generated test keys, the affected git-sops version, operating system, Git version and SOPS version. Keep real keys and production data out of the report.

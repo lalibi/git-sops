@@ -17,9 +17,21 @@ type Client struct {
 	Exe string
 	// Dir is the working directory; sops resolves .sops.yaml relative to it.
 	Dir string
-	// KeyFile is exported as SOPS_AGE_KEY_FILE when the caller has not set a key.
-	KeyFile string
+	// Keys supplies the environment for decrypting runs. Without it SOPS finds the key itself.
+	Keys KeySource
 }
+
+// KeySource resolves the environment that gives SOPS the local private identity.
+type KeySource interface {
+	Environ() ([]string, error)
+}
+
+// KeyError means the private identity could not be made available (for example, it is locked).
+// SOPS did not run, so the error says nothing about the ciphertext itself.
+type KeyError struct{ Err error }
+
+func (e *KeyError) Error() string { return e.Err.Error() }
+func (e *KeyError) Unwrap() error { return e.Err }
 
 type Types struct {
 	Plain     string
@@ -44,14 +56,26 @@ func TypesFor(path string) Types {
 }
 
 func (c *Client) run(stdin []byte, args ...string) ([]byte, error) {
+	return c.runEnv(os.Environ(), stdin, args...)
+}
+
+// runWithKey is for commands that need the private identity. Only these unlock it.
+func (c *Client) runWithKey(stdin []byte, args ...string) ([]byte, error) {
+	env := os.Environ()
+	if c.Keys != nil {
+		var err error
+		if env, err = c.Keys.Environ(); err != nil {
+			return nil, &KeyError{Err: err}
+		}
+	}
+	return c.runEnv(env, stdin, args...)
+}
+
+func (c *Client) runEnv(env []string, stdin []byte, args ...string) ([]byte, error) {
 	cmd := exec.Command(c.Exe, args...)
 	cmd.Dir = c.Dir
 	cmd.Stdin = bytes.NewReader(stdin)
-
-	cmd.Env = os.Environ()
-	if c.KeyFile != "" && os.Getenv("SOPS_AGE_KEY_FILE") == "" && os.Getenv("SOPS_AGE_KEY") == "" {
-		cmd.Env = append(cmd.Env, "SOPS_AGE_KEY_FILE="+c.KeyFile)
-	}
+	cmd.Env = env
 
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
@@ -79,7 +103,7 @@ func (c *Client) Encrypt(path string, plain []byte) ([]byte, error) {
 
 func (c *Client) Decrypt(path string, encrypted []byte) ([]byte, error) {
 	t := TypesFor(path)
-	return c.run(encrypted,
+	return c.runWithKey(encrypted,
 		"decrypt",
 		"--filename-override", path,
 		"--input-type", t.Encrypted,

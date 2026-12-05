@@ -64,6 +64,7 @@ func newRootCommand() *cobra.Command {
 		newAccessCommand(&opts),
 		newMigrateCommand(&opts),
 		newCheckCommand(&opts),
+		newKeyCommand(),
 		newStatusCommand(&opts),
 		newInstallSopsCommand(),
 		newUpdateCommand(),

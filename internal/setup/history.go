@@ -149,7 +149,7 @@ func EncryptHistory(o Options, approved bool) error {
 	if err != nil {
 		return err
 	}
-	r := &historyRewriter{git: g, sops: &sopsx.Client{Exe: e.Sops.Exe, Dir: policyDir, KeyFile: e.Sops.KeyFile}, specs: specs,
+	r := &historyRewriter{git: g, sops: &sopsx.Client{Exe: e.Sops.Exe, Dir: policyDir, Keys: e.Sops.Keys}, specs: specs,
 		policy: policy, objects: map[string]string{}, trees: map[string]string{}, blobs: map[string]string{}}
 	commits, err := g.Output("rev-list", "--reverse", "--topo-order", "--all")
 	if err != nil {

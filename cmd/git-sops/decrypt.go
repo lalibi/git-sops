@@ -43,8 +43,7 @@ func runDecrypt(paths []string, recursive, inPlace bool) error {
 	if err != nil {
 		return err
 	}
-	keyFile, _ := agekey.KeyFile()
-	client := &sopsx.Client{Exe: sopsExe, KeyFile: keyFile}
+	client := &sopsx.Client{Exe: sopsExe, Keys: agekey.NewSource()}
 
 	if !inPlace {
 		if recursive || len(paths) != 1 {

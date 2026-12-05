@@ -54,7 +54,7 @@ git-sops protect config/ --commit --message "chore(config): 🔐 Encrypt applica
 | Linux | `$XDG_CONFIG_HOME/sops/age/keys.txt` (default `~/.config/sops/age/keys.txt`) |
 | macOS | `~/Library/Application Support/sops/age/keys.txt` |
 
-`SOPS_AGE_KEY_FILE` overrides the location. The file is restricted to the current user (`0600` on Unix, a protected, owner-only DACL on Windows).
+`SOPS_AGE_KEY_FILE` overrides the location. The file is restricted to the current user (`0600` on Unix, a protected, owner-only DACL on Windows). To keep it encrypted at rest, see [Protecting your age identity](key-protection.md).
 
 ### Generate the private key manually
 
@@ -351,6 +351,10 @@ git-sops check
 ```
 
 It prints the key file in use and the recipient derived from it. The recipient should be listed in the encrypted file's SOPS metadata.
+
+### `the age identity is passphrase-protected and locked`
+
+The identity is passphrase-protected, and the command ran without a terminal, for example from an IDE, so git-sops could not ask for the passphrase. Run `git-sops key unlock` in a terminal, then retry, or rerun the command in a terminal. If the failed command was a checkout, run `git checkout -- <path>` again afterwards to restore the file. See [Protecting your age identity](key-protection.md).
 
 ### Filter executable is missing
 
