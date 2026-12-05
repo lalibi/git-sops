@@ -141,6 +141,16 @@ func TestRecipientChangeKeepsSealedFilesSealed(t *testing.T) {
 	s.mustGitSops(clone, "add-recipient", recipient, "--commit")
 	assertSealed(t, clone, true)
 	assertClean(t, s, clone, "after add-recipient")
+
+	// Git re-cleans files whose timestamps match the index. A sealed copy still encrypted for
+	// the previous recipients is the same content, not a change and not an error.
+	old := s.git(clone, "cat-file", "blob", "HEAD~1:secrets/token.txt")
+	write(t, filepath.Join(clone, "secrets", "token.txt"), old)
+	staged := s.git(clone, "rev-parse", ":secrets/token.txt")
+	s.git(clone, "add", "secrets/token.txt")
+	if got := s.git(clone, "rev-parse", ":secrets/token.txt"); got != staged {
+		t.Fatalf("old ciphertext of the same content must keep the staged blob: %s -> %s", staged, got)
+	}
 }
 
 func TestTimedUnsealExpiresOnNextCommand(t *testing.T) {

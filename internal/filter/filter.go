@@ -59,7 +59,7 @@ func Smudge(s *sopsx.Client, path string, input []byte) ([]byte, error) {
 // checking it is encrypted for the policy's recipients: encrypting it again would wrap it twice.
 func Clean(g *gitx.Git, s *sopsx.Client, path string, input []byte) ([]byte, error) {
 	if sopsx.LooksEncrypted(input) && s.IsEncrypted(path, input) {
-		return acceptCiphertext(s, path, input)
+		return acceptCiphertext(g, s, path, input)
 	}
 
 	var indexBlob, current []byte
@@ -128,7 +128,7 @@ func Clean(g *gitx.Git, s *sopsx.Client, path string, input []byte) ([]byte, err
 	return out, nil
 }
 
-func acceptCiphertext(s *sopsx.Client, path string, input []byte) ([]byte, error) {
+func acceptCiphertext(g *gitx.Git, s *sopsx.Client, path string, input []byte) ([]byte, error) {
 	policy, err := config.ReadManaged(filepath.Join(s.Dir, ".sops.yaml"))
 	if err != nil {
 		return nil, err
@@ -145,9 +145,36 @@ func acceptCiphertext(s *sopsx.Client, path string, input []byte) ([]byte, error
 		return nil, fmt.Errorf("%q: %w", path, err)
 	}
 	if !sameSet(have, want) {
+		// Git re-cleans files whose timestamps match the index ("racily clean"), so a sealed copy
+		// still encrypted for the previous recipients reaches this point while add-recipient or
+		// remove-recipient is re-encrypting other files. It is not a change: keep the staged blob.
+		if staged, ok := sameAsStaged(g, s, path, input); ok {
+			return staged, nil
+		}
 		return nil, fmt.Errorf("%q holds ciphertext for other recipients than .sops.yaml requires; run 'git-sops unseal %s' and stage it again", path, path)
 	}
 	return input, nil
+}
+
+// sameAsStaged reports whether input is the staged blob, or ciphertext of the same content,
+// and returns the staged blob.
+func sameAsStaged(g *gitx.Git, s *sopsx.Client, path string, input []byte) ([]byte, bool) {
+	staged, err := g.Run(nil, "cat-file", "blob", ":"+path)
+	if err != nil {
+		return nil, false
+	}
+	if bytes.Equal(input, staged) {
+		return staged, true
+	}
+	want, err := s.Decrypt(path, staged)
+	if err != nil {
+		return nil, false
+	}
+	have, err := s.Decrypt(path, input)
+	if err != nil || !bytes.Equal(have, want) {
+		return nil, false
+	}
+	return staged, true
 }
 
 func sameSet(a, b []string) bool {
