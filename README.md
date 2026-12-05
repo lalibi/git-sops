@@ -1,6 +1,6 @@
 # git-sops
 
-Edit a secret as an ordinary file. When you run `git add`, Git sends it through SOPS and stages the encrypted version. On checkout, collaborators with the matching age key get the working file back. This works with text configuration, certificates and binary backups on Windows, Linux and macOS.
+Edit a secret as an ordinary file. When you run `git add`, Git sends it through SOPS and stages the encrypted version. Collaborators with the matching age key get the working file back, either as plaintext or kept encrypted on disk until they unseal it. This works with text configuration, certificates and binary backups on Windows, Linux and macOS.
 
 ## Install
 
@@ -51,6 +51,24 @@ To add one more file later, run `git-sops protect path/to/file`. A normal `git a
 3. The collaborator pulls that commit and runs `git-sops join` again.
 
 Run `git-sops access` to list the public keys and their file counts, or supply one public key to see its files. The CLI reads existing shared and grouped policies. Its next policy write uses the v2 format with indented path comments. Upgrade clients and CI before committing the updated policy. [Policy examples and compatibility](docs/policies.md#named-recipient-groups)
+
+## Keep secrets encrypted at rest
+
+Your age identity and your protected files can stay encrypted on disk. This works with Visual Studio, VS Code and `dotnet run` without code changes.
+
+**Protect the key.** By default `keys.txt` is plaintext. `git-sops key protect` encrypts it with Windows DPAPI, so only your Windows account can read it, without prompting. Elsewhere it uses a passphrase. Use `--method passphrase` for a passphrase on Windows too. After a passphrase prompt, a key agent keeps the identity in memory for 8 hours. `git-sops key lock` forgets it sooner, and `git-sops key status` shows what is in use. See [Protecting your age identity](docs/key-protection.md).
+
+**Seal the worktree.** A sealed worktree keeps protected files as SOPS ciphertext on disk, so indexers, sync tools and agents reading the files see only encrypted values. Git behaves the same in both states: diffs show plaintext, commits store ciphertext, and `git status` stays clean. Fresh clones and new worktrees start sealed.
+
+```sh
+git-sops unseal --for 4h        # plaintext while you work, sealed again afterwards
+git-sops seal                   # seal now; uncommitted edits are kept, encrypted
+git-sops show secrets/db.json   # print one file without unsealing it
+git-sops edit secrets/db.json   # unseal one file in your editor, then seal it again
+git-sops build-hook             # .NET: unseal before each build, so F5 just works
+```
+
+`git-sops status` and `git-sops check` show the worktree's state and remind you after a day unsealed. Run `git-sops join --unseal` for a clone that stays unsealed. See [Sealed worktrees](docs/sealed-worktrees.md).
 
 ## Security and operations
 
