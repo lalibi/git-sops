@@ -54,8 +54,14 @@ func Smudge(s *sopsx.Client, path string, input []byte) ([]byte, error) {
 	return out, nil
 }
 
-// Clean turns working-tree plaintext into repository ciphertext.
+// Clean turns working-tree plaintext into repository ciphertext. Ciphertext in the working tree
+// (a sealed worktree, or a file edited with a SOPS-aware editor) is stored as it is, after
+// checking it is encrypted for the policy's recipients: encrypting it again would wrap it twice.
 func Clean(g *gitx.Git, s *sopsx.Client, path string, input []byte) ([]byte, error) {
+	if sopsx.LooksEncrypted(input) && s.IsEncrypted(path, input) {
+		return acceptCiphertext(s, path, input)
+	}
+
 	var indexBlob, current []byte
 	haveCurrent := false
 
@@ -120,6 +126,35 @@ func Clean(g *gitx.Git, s *sopsx.Client, path string, input []byte) ([]byte, err
 	}
 
 	return out, nil
+}
+
+func acceptCiphertext(s *sopsx.Client, path string, input []byte) ([]byte, error) {
+	policy, err := config.ReadManaged(filepath.Join(s.Dir, ".sops.yaml"))
+	if err != nil {
+		return nil, err
+	}
+	if policy == nil {
+		return input, nil // a hand-written policy: SOPS metadata is all git-sops can check
+	}
+	want := policy.KeysFor(filepath.ToSlash(path))
+	if len(want) == 0 {
+		return input, nil
+	}
+	have, err := sopsx.CipherRecipients(path, input)
+	if err != nil {
+		return nil, fmt.Errorf("%q: %w", path, err)
+	}
+	if !sameSet(have, want) {
+		return nil, fmt.Errorf("%q holds ciphertext for other recipients than .sops.yaml requires; run 'git-sops unseal %s' and stage it again", path, path)
+	}
+	return input, nil
+}
+
+func sameSet(a, b []string) bool {
+	a, b = slices.Clone(a), slices.Clone(b)
+	slices.Sort(a)
+	slices.Sort(b)
+	return slices.Equal(slices.Compact(a), slices.Compact(b))
 }
 
 // VerifyIndex checks every tracked file carrying filter=sops and returns how many it checked

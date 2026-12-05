@@ -12,6 +12,7 @@ import (
 
 	"github.com/charmbracelet/lipgloss"
 	"github.com/lalibi/git-sops/internal/gitx"
+	"github.com/lalibi/git-sops/internal/sealstate"
 	"github.com/lalibi/git-sops/internal/setup"
 	"github.com/lalibi/git-sops/internal/sopsx"
 	"github.com/spf13/cobra"
@@ -34,6 +35,7 @@ func newStatusCommand(o *setup.Options) *cobra.Command {
 				return err
 			}
 			g.Dir = root
+			setup.ExpireUnseal(*o)
 			listArgs := []string{"ls-files", "--stage", "-z"}
 			if len(paths) > 0 {
 				listArgs = append([]string{"--glob-pathspecs"}, listArgs...)
@@ -143,6 +145,20 @@ func newStatusCommand(o *setup.Options) *cobra.Command {
 
 type statusRow struct{ path, protection, state string }
 
+// worktreeLine describes what protected files hold on disk in this worktree.
+func worktreeLine(root string) string {
+	state, err := sealstate.Load(root)
+	switch {
+	case err != nil:
+		return "Worktree state unknown: " + err.Error()
+	case state.Sealed():
+		return "This worktree is sealed: protected files hold ciphertext (git-sops unseal to decrypt)."
+	case !state.Deadline.IsZero():
+		return "This worktree is unsealed until " + state.Deadline.Local().Format("2006-01-02 15:04") + ": protected files hold plaintext."
+	}
+	return "This worktree is unsealed: protected files hold plaintext (git-sops seal to encrypt them)."
+}
+
 func renderStatus(out io.Writer, root string, rows []statusRow, tracked, protected, issues int, scoped bool) error {
 	// Format before coloring so ANSI escapes never affect column alignment.
 	var table bytes.Buffer
@@ -200,7 +216,10 @@ func renderStatus(out io.Writer, root string, rows []statusRow, tracked, protect
 			fmt.Fprintln(&report, style("\nAll protected entries in "+scope+" are encrypted.", "2", false))
 		}
 	}
-	fmt.Fprintln(&report, style("\nIndex only; protected working-tree files normally contain plaintext.", "8", false))
+	fmt.Fprintln(&report, style("\nIndex only. "+worktreeLine(root), "8", false))
+	if reminder := setup.UnsealReminder(root); reminder != "" {
+		fmt.Fprintln(&report, style("Reminder: "+reminder+".", "3", false))
+	}
 	_, err := out.Write(report.Bytes())
 	return err
 }

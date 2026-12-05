@@ -15,6 +15,7 @@ import (
 	"github.com/lalibi/git-sops/internal/filter"
 	"github.com/lalibi/git-sops/internal/gitx"
 	"github.com/lalibi/git-sops/internal/keyagent"
+	"github.com/lalibi/git-sops/internal/sealstate"
 	"github.com/lalibi/git-sops/internal/setup"
 	"github.com/lalibi/git-sops/internal/sopsx"
 	"github.com/lalibi/git-sops/internal/ui"
@@ -35,6 +36,7 @@ func (r *report) row(status ui.Status, label, value string, details ...string) {
 // It returns an exit-code error when something required is missing or broken.
 func Run(repoPath string) error {
 	r := &report{}
+	setup.ExpireUnseal(setup.Options{RepoPath: repoPath})
 
 	ui.Header("check", "")
 	ui.Section("Environment")
@@ -162,6 +164,7 @@ func repository(r *report, g *gitx.Git, sopsExe, root string, id *agekey.Identit
 
 	filterConfig(r, g, clean)
 	hookConfig(r, g)
+	worktreeState(r, root)
 
 	if id != nil && managed != nil {
 		if managed.Groups == nil {
@@ -279,4 +282,22 @@ func resolves(exe string) bool {
 	}
 	_, err := exec.LookPath(exe)
 	return err == nil
+}
+
+func worktreeState(r *report, root string) {
+	state, err := sealstate.Load(root)
+	switch {
+	case err != nil:
+		r.row(ui.StatusFail, "Worktree", "could not read the seal state", err.Error())
+		return
+	case state.Sealed():
+		r.row(ui.StatusOK, "Worktree", "sealed: protected files hold ciphertext", "Run `git-sops unseal` to work with plaintext.")
+	case !state.Deadline.IsZero():
+		r.row(ui.StatusInfo, "Worktree", "unsealed until "+state.Deadline.Local().Format("2006-01-02 15:04"))
+	default:
+		r.row(ui.StatusInfo, "Worktree", "unsealed: protected files hold plaintext", "Run `git-sops seal` to keep them encrypted on disk.")
+	}
+	if reminder := setup.UnsealReminder(root); reminder != "" {
+		r.row(ui.StatusWarn, "Worktree", reminder)
+	}
 }

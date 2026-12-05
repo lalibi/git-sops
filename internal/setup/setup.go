@@ -17,11 +17,13 @@ import (
 )
 
 type Env struct {
-	Root            string
-	Git             *gitx.Git
-	Sops            *sopsx.Client
-	NoStage         bool
-	Force           bool
+	Root    string
+	Git     *gitx.Git
+	Sops    *sopsx.Client
+	NoStage bool
+	Force   bool
+	// Sealed worktrees keep ciphertext on disk; setup never decrypts files into them.
+	Sealed          bool
 	beforeWorkWrite func(string) error
 }
 
@@ -83,9 +85,11 @@ func ConfigureLocal(e *Env) error {
 			return err
 		}
 
-		toSmudge, err = e.pendingDecryption(protected)
-		if err != nil {
-			return err
+		if !e.Sealed {
+			toSmudge, err = e.pendingDecryption(protected)
+			if err != nil {
+				return err
+			}
 		}
 
 		settings := [][]string{

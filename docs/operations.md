@@ -122,8 +122,7 @@ The command:
 - imports the private identity;
 - configures the local filter;
 - configures the pre-commit hook;
-- decrypts encrypted working-tree copies;
-- verifies that re-adding plaintext maps to exactly the same index ciphertext;
+- keeps a fresh clone sealed (ciphertext on disk), or with `--unseal` decrypts the encrypted working-tree copies and verifies that re-adding the plaintext maps to exactly the same index ciphertext. See [Sealed worktrees](sealed-worktrees.md);
 - runs the validator.
 
 Final checks:
@@ -261,18 +260,19 @@ The design avoids storing repository encryption state in a fixed `.git/git-crypt
 
 The local Git configuration is shared appropriately by linked worktrees, while each worktree has its own index.
 
-Test:
+Each worktree is sealed or unsealed independently, and a new worktree starts sealed. See [Sealed worktrees](sealed-worktrees.md). To test:
 
 ```text
 git worktree add ../repo-feature -b feature/example
 
 cd ../repo-feature
 
+git-sops unseal
 cat secrets/secrets.txt
 git status --short
 ```
 
-The protected working-tree file should be plaintext and the status clean.
+After `unseal`, the protected working-tree file should be plaintext and the status clean.
 
 Check the committed blob:
 

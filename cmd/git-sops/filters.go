@@ -9,6 +9,7 @@ import (
 	"github.com/lalibi/git-sops/internal/agekey"
 	"github.com/lalibi/git-sops/internal/filter"
 	"github.com/lalibi/git-sops/internal/gitx"
+	"github.com/lalibi/git-sops/internal/sealstate"
 	"github.com/lalibi/git-sops/internal/setup"
 	"github.com/lalibi/git-sops/internal/sopsx"
 	"github.com/spf13/cobra"
@@ -28,12 +29,24 @@ func newFilterCommand(mode string) *cobra.Command {
 }
 
 func runFilter(mode, path string) error {
-	client, err := sopsClient()
+	input, err := io.ReadAll(os.Stdin)
 	if err != nil {
 		return err
 	}
 
-	input, err := io.ReadAll(os.Stdin)
+	// Git runs filters in the worktree's top level. A sealed worktree keeps ciphertext on disk.
+	if mode == "smudge" {
+		state, err := sealstate.Load(".")
+		if err != nil {
+			return err
+		}
+		if state.Sealed() {
+			_, err = os.Stdout.Write(input)
+			return err
+		}
+	}
+
+	client, err := sopsClient()
 	if err != nil {
 		return err
 	}
@@ -169,6 +182,9 @@ func newVerifyCommand(o *setup.Options) *cobra.Command {
 			}
 
 			fmt.Println("SOPS index validation passed.")
+			if reminder := setup.UnsealReminder(g.Dir); reminder != "" {
+				fmt.Fprintln(os.Stderr, "git-sops: "+reminder)
+			}
 			return nil
 		},
 	}

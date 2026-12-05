@@ -7,10 +7,12 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/lalibi/git-sops/internal/agekey"
 	"github.com/lalibi/git-sops/internal/config"
 	"github.com/lalibi/git-sops/internal/gitx"
+	"github.com/lalibi/git-sops/internal/sealstate"
 	"github.com/lalibi/git-sops/internal/sopsx"
 	"github.com/lalibi/git-sops/internal/ui"
 )
@@ -30,6 +32,8 @@ type Options struct {
 	Force                  bool
 	Yes                    bool
 	RemoveGitCryptMetadata bool
+	// Unseal makes join decrypt the working tree instead of keeping it sealed.
+	Unseal bool
 }
 
 const defaultProtectedPath = "secrets/"
@@ -75,6 +79,11 @@ func NewEnv(o Options) (*Env, error) {
 		NoStage: o.NoStage,
 		Force:   o.Force,
 	}
+	state, err := sealstate.Load(root)
+	if err != nil {
+		return nil, err
+	}
+	e.Sealed = state.Sealed()
 	if o.Commit {
 		if err := assertCleanTrackedTree(e); err != nil {
 			return nil, err
@@ -271,6 +280,9 @@ func Init(o Options) error {
 	if err := RemoveLegacyTooling(e); err != nil {
 		return err
 	}
+	if err := chooseWorktreeState(e, false, true); err != nil {
+		return err
+	}
 	if err := ConfigureLocal(e); err != nil {
 		return err
 	}
@@ -301,6 +313,7 @@ func Init(o Options) error {
 		accessLine,
 		"",
 		reviewChanges(o))
+	OfferBuildHook(e)
 	return nil
 }
 
@@ -336,6 +349,14 @@ func Join(o Options) error {
 		return &ExitCodeError{Code: 2}
 	}
 
+	if err := chooseWorktreeState(e, o.Unseal, false); err != nil {
+		return err
+	}
+	if e.Sealed {
+		if err := e.verifyAccess(); err != nil {
+			return err
+		}
+	}
 	if err := ConfigureLocal(e); err != nil {
 		return err
 	}
@@ -348,5 +369,53 @@ func Join(o Options) error {
 	}
 
 	ui.Okf("Fresh-clone/new-machine setup completed.")
+	if e.Sealed {
+		ui.Infof("This worktree is sealed: protected files stay encrypted on disk. Run %s to work with plaintext.", ui.Code("git-sops unseal"))
+	}
+	OfferBuildHook(e)
+	return nil
+}
+
+// chooseWorktreeState decides whether this worktree starts sealed. A fresh clone holds only
+// ciphertext and stays sealed; a worktree that already holds plaintext (set up by an earlier
+// version, or by init) stays unsealed. New worktrees of the repository default to sealed.
+func chooseWorktreeState(e *Env, unseal, initializing bool) error {
+	if _, err := sealstate.SetDefaultIfUnset(e.Git, sealstate.Sealed); err != nil {
+		return err
+	}
+	state, err := sealstate.Load(e.Root)
+	if err != nil {
+		return err
+	}
+	now := time.Now().UTC().Truncate(time.Second)
+	switch {
+	case unseal:
+		if state.Sealed() || !state.Recorded {
+			state = sealstate.State{Mode: sealstate.Unsealed, Since: now}
+		}
+	case !state.Recorded && initializing:
+		state = sealstate.State{Mode: sealstate.Unsealed, Since: now}
+	case !state.Recorded:
+		protected, err := e.Git.ZList("ls-files", "-z", ":(attr:filter=sops)")
+		if err != nil {
+			return err
+		}
+		pending, err := e.pendingDecryption(protected)
+		if err != nil {
+			return err
+		}
+		if len(protected) > 0 && len(pending) < len(protected) {
+			state = sealstate.State{Mode: sealstate.Unsealed, Since: now}
+		} else {
+			state = sealstate.State{Mode: sealstate.Sealed}
+		}
+	default:
+		e.Sealed = state.Sealed()
+		return nil
+	}
+	if err := sealstate.Save(e.Root, state); err != nil {
+		return err
+	}
+	e.Sealed = state.Sealed()
 	return nil
 }

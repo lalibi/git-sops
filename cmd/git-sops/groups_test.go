@@ -128,7 +128,7 @@ func TestRecipientGroups(t *testing.T) {
 	clone := func(member *sandbox, name string) string {
 		dir := filepath.Join(t.TempDir(), name)
 		member.git(filepath.Dir(dir), "clone", repo, dir)
-		member.mustGitSops(dir, "join")
+		member.mustGitSops(dir, "join", "--unseal")
 		return dir
 	}
 	bobRepo := clone(bob, "bob")

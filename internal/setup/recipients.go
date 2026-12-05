@@ -297,6 +297,9 @@ func rekey(e *Env, path string) error {
 			return err
 		}
 		if bytes.Equal(work, blob) {
+			if e.Sealed {
+				return e.writeWorkFile(path, cipher, st.Mode().Perm())
+			}
 			return e.writeWorkFile(path, plain, st.Mode().Perm())
 		}
 	}

@@ -95,7 +95,7 @@ func TestEncryptHistoryRequiresApprovalAndPreservesGraph(t *testing.T) {
 	clone := filepath.Join(t.TempDir(), "historical-clone")
 	s.git(filepath.Dir(clone), "clone", "--no-local", repo, clone)
 	s.git(clone, "checkout", "historical")
-	s.mustGitSops(clone, "join")
+	s.mustGitSops(clone, "join", "--unseal")
 	if got := read(t, filepath.Join(clone, "old token.txt")); got != "first secret\n" && got != "first secret\r\n" {
 		t.Fatalf("historical decryption failed: %q", got)
 	}

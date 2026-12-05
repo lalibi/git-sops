@@ -110,6 +110,12 @@ func (c *Client) Decrypt(path string, encrypted []byte) ([]byte, error) {
 		"--output-type", t.Plain)
 }
 
+// LooksEncrypted is a cheap pre-check before IsEncrypted: every SOPS format carries a
+// "sops" metadata section with a MAC.
+func LooksEncrypted(blob []byte) bool {
+	return bytes.Contains(blob, []byte("sops")) && bytes.Contains(blob, []byte("mac"))
+}
+
 // IsEncrypted checks for SOPS metadata with filestatus. Authenticating the MAC
 // requires decryption. filestatus only accepts a file argument.
 func (c *Client) IsEncrypted(path string, blob []byte) bool {

@@ -268,7 +268,7 @@ func TestJoinOnFreshCloneDecrypts(t *testing.T) {
 		t.Fatal("a clone without filters should hold ciphertext")
 	}
 
-	out := s.mustGitSops(clone, "join")
+	out := s.mustGitSops(clone, "join", "--unseal")
 	if !strings.Contains(out, "SOPS index validation passed") {
 		t.Errorf("unexpected join output:\n%s", out)
 	}
@@ -315,7 +315,7 @@ func TestCollaboratorOnboarding(t *testing.T) {
 	}
 
 	s.git(clone, "pull", "--ff-only")
-	bob.mustGitSops(clone, "join")
+	bob.mustGitSops(clone, "join", "--unseal")
 
 	if got := read(t, filepath.Join(clone, "secrets", "db.json")); got != jsonDecrypted {
 		t.Errorf("bob could not decrypt: %q", got)

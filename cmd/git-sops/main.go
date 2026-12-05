@@ -65,6 +65,11 @@ func newRootCommand() *cobra.Command {
 		newMigrateCommand(&opts),
 		newCheckCommand(&opts),
 		newKeyCommand(),
+		newSealCommand(&opts),
+		newUnsealCommand(&opts),
+		newShowCommand(&opts),
+		newEditCommand(&opts),
+		newBuildHookCommand(&opts),
 		newStatusCommand(&opts),
 		newInstallSopsCommand(),
 		newUpdateCommand(),
@@ -165,11 +170,12 @@ func newHistoryCommand(base *setup.Options) *cobra.Command {
 func newJoinCommand(o *setup.Options) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "join",
-		Short: "Set up a fresh clone or new machine and decrypt the working tree",
+		Short: "Set up a fresh clone or new machine (a fresh clone stays sealed unless --unseal)",
 		Args:  cobra.NoArgs,
 		RunE:  func(*cobra.Command, []string) error { return setup.Join(*o) },
 	}
 	cmd.Flags().StringVar(&o.AgeKeySource, "age-key", "", "import an age identity file first")
+	cmd.Flags().BoolVar(&o.Unseal, "unseal", false, "decrypt the working tree instead of keeping a fresh clone sealed")
 	return cmd
 }
 
