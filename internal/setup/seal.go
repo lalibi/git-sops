@@ -403,9 +403,28 @@ func (e *Env) relativeToRoot(p string) (string, error) {
 	}
 	rel, err := filepath.Rel(e.Root, abs)
 	if err != nil || !filepath.IsLocal(rel) {
-		return "", fmt.Errorf("%q is not a file inside the repository", p)
+		// The same directory can be spelled differently: Windows 8.3 short names
+		// (C:\Users\RUNNER~1) or a symlink such as macOS /var -> /private/var. Git reports
+		// the root in its resolved form, so compare resolved paths.
+		rel, err = filepath.Rel(resolvePath(e.Root), resolvePath(abs))
+		if err != nil || !filepath.IsLocal(rel) {
+			return "", fmt.Errorf("%q is not a file inside the repository", p)
+		}
 	}
 	return filepath.ToSlash(rel), nil
+}
+
+// resolvePath resolves symlinks and short names in the longest existing prefix of p, so it
+// also works for a file that does not exist yet.
+func resolvePath(p string) string {
+	if real, err := filepath.EvalSymlinks(p); err == nil {
+		return real
+	}
+	dir := filepath.Dir(p)
+	if dir == p {
+		return p
+	}
+	return filepath.Join(resolvePath(dir), filepath.Base(p))
 }
 
 // Show prints the plaintext of a protected file without writing it anywhere.
