@@ -67,15 +67,14 @@ func (e *Env) protectedWorkFiles(paths []string) (files, unmerged []string, err 
 
 	var scopes []string
 	for _, p := range paths {
-		abs, err := filepath.Abs(p)
+		rel, ok, err := e.inRepository(p)
 		if err != nil {
 			return nil, nil, err
 		}
-		rel, err := filepath.Rel(e.Root, abs)
-		if err != nil || !filepath.IsLocal(rel) && rel != "." {
+		if !ok {
 			return nil, nil, fmt.Errorf("%q is outside the repository", p)
 		}
-		scopes = append(scopes, filepath.ToSlash(rel))
+		scopes = append(scopes, rel)
 	}
 	inScope := func(path string) bool {
 		if len(scopes) == 0 {
@@ -395,23 +394,37 @@ func humanDuration(d time.Duration) string {
 	}
 }
 
-// relativeToRoot turns a path given on the command line into a repository-relative slash path.
+// relativeToRoot turns a file path given on the command line into a repository-relative slash path.
 func (e *Env) relativeToRoot(p string) (string, error) {
-	abs, err := filepath.Abs(p)
+	rel, ok, err := e.inRepository(p)
 	if err != nil {
 		return "", err
 	}
-	rel, err := filepath.Rel(e.Root, abs)
-	if err != nil || !filepath.IsLocal(rel) {
+	if !ok || rel == "." {
+		return "", fmt.Errorf("%q is not a file inside the repository", p)
+	}
+	return rel, nil
+}
+
+// inRepository turns a path given on the command line into a repository-relative slash path
+// ("." for the root), and reports false for a path outside the repository.
+func (e *Env) inRepository(p string) (rel string, ok bool, err error) {
+	abs, err := filepath.Abs(p)
+	if err != nil {
+		return "", false, err
+	}
+	inside := func(root, path string) (string, bool) {
+		rel, err := filepath.Rel(root, path)
+		return rel, err == nil && (rel == "." || filepath.IsLocal(rel))
+	}
+	rel, ok = inside(e.Root, abs)
+	if !ok {
 		// The same directory can be spelled differently: Windows 8.3 short names
 		// (C:\Users\RUNNER~1) or a symlink such as macOS /var -> /private/var. Git reports
 		// the root in its resolved form, so compare resolved paths.
-		rel, err = filepath.Rel(resolvePath(e.Root), resolvePath(abs))
-		if err != nil || !filepath.IsLocal(rel) {
-			return "", fmt.Errorf("%q is not a file inside the repository", p)
-		}
+		rel, ok = inside(resolvePath(e.Root), resolvePath(abs))
 	}
-	return filepath.ToSlash(rel), nil
+	return filepath.ToSlash(rel), ok, nil
 }
 
 // resolvePath resolves symlinks and short names in the longest existing prefix of p, so it

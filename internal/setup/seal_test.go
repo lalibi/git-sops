@@ -41,4 +41,18 @@ func TestRelativeToRootResolvesOtherSpellingsOfTheRoot(t *testing.T) {
 	if _, err := e.relativeToRoot(filepath.Join(base, "elsewhere.txt")); err == nil {
 		t.Fatal("a path outside the repository must be refused")
 	}
+	if _, err := e.relativeToRoot(link); err == nil {
+		t.Fatal("the repository root is not a file")
+	}
+
+	// seal, unseal and edit also take directories, including the root.
+	for p, want := range map[string]string{link: ".", filepath.Join(link, "secrets"): "secrets"} {
+		got, ok, err := e.inRepository(p)
+		if err != nil || !ok || got != want {
+			t.Fatalf("inRepository(%q) = %q, %v, %v; want %q", p, got, ok, err, want)
+		}
+	}
+	if _, ok, _ := e.inRepository(base); ok {
+		t.Fatal("the directory above the repository is outside it")
+	}
 }
