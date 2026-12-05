@@ -203,8 +203,13 @@ func FormatVersion(v [3]int) string {
 // ToplevelOf resolves the working-tree root containing path.
 func ToplevelOf(exe, path string) (string, error) {
 	cmd := exec.Command(exe, "-C", path, "rev-parse", "--show-toplevel")
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
 	out, err := cmd.Output()
 	if err != nil {
+		if msg := strings.TrimSpace(stderr.String()); msg != "" && !strings.Contains(msg, "not a git repository") {
+			return "", fmt.Errorf("'%s' is not inside a Git working tree: %s", path, msg)
+		}
 		return "", fmt.Errorf("'%s' is not inside a Git working tree", path)
 	}
 	return strings.TrimSpace(string(out)), nil
