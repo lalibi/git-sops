@@ -127,8 +127,12 @@ func newKeyProtectCommand() *cobra.Command {
   git-sops key protect --method passphrase
   git-sops key protect --delete-plaintext       # after backing up the plaintext key`,
 		Args: cobra.NoArgs,
-		RunE: func(*cobra.Command, []string) error {
+		RunE: func(cmd *cobra.Command, _ []string) error {
 			ui.Header("key protect", "")
+			kind, err := parseMethod(method)
+			if err != nil {
+				return err
+			}
 			s, err := agekey.Locate()
 			if err != nil {
 				return err
@@ -138,11 +142,17 @@ func newKeyProtectCommand() *cobra.Command {
 				return err
 			}
 
+			// An explicit --method must never be ignored because an earlier run chose another one.
+			current := existing
+			if s.Kind.Protected() {
+				current = s
+			}
+			if current != nil && cmd.Flags().Changed("method") && current.Kind != kind {
+				return fmt.Errorf("the identity is already protected with %s (%s); run 'git-sops key unprotect' first to switch to %s",
+					current.Kind, current.Path, method)
+			}
+
 			if s.Kind == agekey.KindPlaintext && existing == nil {
-				kind, err := parseMethod(method)
-				if err != nil {
-					return err
-				}
 				var pass []byte
 				if kind == agekey.KindPassphrase {
 					if pass, err = readNewPassphrase(); err != nil {

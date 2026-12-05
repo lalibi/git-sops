@@ -6,6 +6,36 @@ import (
 	"testing"
 )
 
+func TestUnprotectDropsVerifiedCopyBesidePlaintext(t *testing.T) {
+	keyFile, _ := isolated(t)
+	if _, err := Protect(KindDPAPI, nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := Unprotect(false); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(keyFile + DPAPIExt); !os.IsNotExist(err) {
+		t.Fatal("the protected copy must be removed")
+	}
+	if _, err := os.Stat(keyFile); err != nil {
+		t.Fatal("the plaintext key must stay")
+	}
+
+	// A copy holding another key is never removed.
+	if _, err := Protect(KindDPAPI, nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(keyFile, []byte("AGE-SECRET-KEY-1QQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQ\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := Unprotect(false); err == nil {
+		t.Fatal("a mismatched copy must not be removed")
+	}
+	if _, err := os.Stat(keyFile + DPAPIExt); err != nil {
+		t.Fatal("the mismatched copy must survive")
+	}
+}
+
 func TestDPAPIProtectionUnlocksWithoutPrompt(t *testing.T) {
 	keyFile, id := isolated(t)
 	original, err := os.ReadFile(keyFile)

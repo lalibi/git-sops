@@ -281,6 +281,30 @@ func Unprotect(prompt bool) error {
 	if err != nil {
 		return err
 	}
+	if s.Kind == KindPlaintext {
+		// The plaintext key was kept beside a protected copy: drop the copy if it is the same key.
+		protected, err := ProtectedCopy()
+		if err != nil {
+			return err
+		}
+		if protected == nil {
+			return fmt.Errorf("the age identity at %s is not protected", s.Path)
+		}
+		plain, err := os.ReadFile(s.Path)
+		if err != nil {
+			return err
+		}
+		defer clear(plain)
+		copied, _, err := protected.Secret(prompt)
+		if err != nil {
+			return fmt.Errorf("could not unlock %s to compare it with the plaintext key: %w", protected.Path, err)
+		}
+		defer clear(copied)
+		if !bytes.Equal(plain, copied) {
+			return fmt.Errorf("%s holds a different identity than %s; nothing was removed", protected.Path, s.Path)
+		}
+		return os.Remove(protected.Path)
+	}
 	if !s.Kind.Protected() {
 		return fmt.Errorf("the age identity at %s is not protected", s.Path)
 	}

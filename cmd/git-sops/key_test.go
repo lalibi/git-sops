@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -153,5 +154,39 @@ func TestPlainSopsUsesUnlockedIdentityThroughKeyCmd(t *testing.T) {
 	out, err := cmd.CombinedOutput()
 	if err != nil || !strings.Contains(string(out), "hunter2") {
 		t.Fatalf("sops with SOPS_AGE_KEY_CMD: %v\n%s", err, out)
+	}
+}
+
+func TestProtectRefusesToSwitchMethodSilently(t *testing.T) {
+	if runtime.GOOS != "windows" {
+		t.Skip("uses DPAPI")
+	}
+	s := newSandbox(t)
+	withAgentSocket(t, s)
+	dir := t.TempDir()
+	s.mustGitSops(dir, "key", "status") // no identity yet
+	if _, err := os.Stat(s.keyFile); err == nil {
+		t.Fatal("status must not create a key")
+	}
+	repo := t.TempDir()
+	s.git(repo, "init", "-q")
+	write(t, filepath.Join(repo, "secrets", "a.yaml"), "pw: x\n")
+	s.mustGitSops(repo, "init", "--protect", "secrets/")
+
+	s.mustGitSops(repo, "key", "protect", "--method", "dpapi") // keeps the plaintext (no terminal)
+	r := s.gitSops(repo, "key", "protect", "--method", "passphrase")
+	if r.code == 0 || !strings.Contains(r.out, "already protected with dpapi") || !strings.Contains(r.out, "key unprotect") {
+		t.Fatalf("switching methods must be refused with guidance (code %d):\n%s", r.code, r.out)
+	}
+	// Without an explicit --method, a rerun just continues with the existing copy.
+	if r := s.gitSops(repo, "key", "protect"); r.code != 0 {
+		t.Fatalf("rerun without --method:\n%s", r.out)
+	}
+	s.mustGitSops(repo, "key", "unprotect")
+	if _, err := os.Stat(s.keyFile + agekey.DPAPIExt); !os.IsNotExist(err) {
+		t.Fatal("unprotect must remove the DPAPI copy kept beside the plaintext key")
+	}
+	if _, err := os.Stat(s.keyFile); err != nil {
+		t.Fatal("the plaintext key must remain")
 	}
 }
