@@ -271,7 +271,7 @@ func errIfProtected() error {
 		return err
 	}
 	if s.Kind.Protected() {
-		return fmt.Errorf("a protected age identity already exists at %s; run 'git-sops key unprotect' first", s.Path)
+		return fmt.Errorf("a protected age identity already exists at %s; run 'git-sops key unseal' first", s.Path)
 	}
 	return nil
 }

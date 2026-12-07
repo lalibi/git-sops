@@ -56,7 +56,7 @@ Run `git-sops access` to list the public keys and their file counts, or supply o
 
 Your age identity and your protected files can stay encrypted on disk. This works with Visual Studio, VS Code and `dotnet run` without code changes.
 
-**Protect the key.** By default `keys.txt` is plaintext. `git-sops key protect` encrypts it with Windows DPAPI, so only your Windows account can read it, without prompting. Elsewhere it uses a passphrase. Use `--method passphrase` for a passphrase on Windows too. After a passphrase prompt, a key agent keeps the identity in memory for 8 hours. `git-sops key lock` forgets it sooner, and `git-sops key status` shows what is in use. See [Protecting your age identity](docs/key-protection.md).
+**Seal the key.** By default `keys.txt` is plaintext. `git-sops key seal` encrypts it with Windows DPAPI, so only your Windows account can read it, without prompting. Elsewhere it uses a passphrase. Use `--method passphrase` for a passphrase on Windows too. After a passphrase prompt, a key agent keeps the identity in memory for 8 hours. `git-sops key lock` forgets it sooner, and `git-sops key status` shows what is in use. See [Protecting your age identity](docs/key-protection.md).
 
 **Seal the worktree.** A sealed worktree keeps protected files as SOPS ciphertext on disk, so indexers, sync tools and agents reading the files see only encrypted values. Git behaves the same in both states: diffs show plaintext, commits store ciphertext, and `git status` stays clean. Fresh clones and new worktrees start sealed.
 

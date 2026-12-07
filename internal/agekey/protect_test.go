@@ -84,7 +84,7 @@ func TestPassphraseProtectionKeepsRecipientAndLocksWithoutPrompt(t *testing.T) {
 	if _, err := Generate(); err == nil {
 		t.Fatal("generate must refuse while a protected identity exists")
 	}
-	if err := Import(keyFile); err == nil || !strings.Contains(err.Error(), "unprotect") {
+	if err := Import(keyFile); err == nil || !strings.Contains(err.Error(), "key unseal") {
 		t.Fatalf("import must refuse while a protected identity exists: %v", err)
 	}
 }

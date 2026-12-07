@@ -109,7 +109,7 @@ func identity(r *report, id *agekey.Identity) {
 	switch id.Kind {
 	case agekey.KindPlaintext:
 		r.row(ui.StatusInfo, "Key protection", "none: the private key is a plaintext file",
-			"Run `git-sops key protect` to encrypt it at rest.")
+			"Run `git-sops key seal` to encrypt it at rest.")
 	case agekey.KindPlugin:
 		r.row(ui.StatusOK, "Key protection", "age plugin (hardware or external key)")
 	case agekey.KindDPAPI:
@@ -126,7 +126,7 @@ func identity(r *report, id *agekey.Identity) {
 	if id.Kind == agekey.KindPlaintext {
 		if protected, err := agekey.ProtectedCopy(); err == nil && protected != nil {
 			r.row(ui.StatusWarn, "Key protection", "a protected copy exists but the plaintext key file is still used", protected.Path,
-				"Back up the key, then run `git-sops key protect --delete-plaintext`.")
+				"Back up the key, then run `git-sops key seal --delete-plaintext`.")
 		}
 	}
 }

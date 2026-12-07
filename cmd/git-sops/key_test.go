@@ -157,7 +157,7 @@ func TestPlainSopsUsesUnlockedIdentityThroughKeyCmd(t *testing.T) {
 	}
 }
 
-func TestProtectRefusesToSwitchMethodSilently(t *testing.T) {
+func TestSealRefusesToSwitchMethodSilently(t *testing.T) {
 	if runtime.GOOS != "windows" {
 		t.Skip("uses DPAPI")
 	}
@@ -173,20 +173,34 @@ func TestProtectRefusesToSwitchMethodSilently(t *testing.T) {
 	write(t, filepath.Join(repo, "secrets", "a.yaml"), "pw: x\n")
 	s.mustGitSops(repo, "init", "--protect", "secrets/")
 
-	s.mustGitSops(repo, "key", "protect", "--method", "dpapi") // keeps the plaintext (no terminal)
-	r := s.gitSops(repo, "key", "protect", "--method", "passphrase")
-	if r.code == 0 || !strings.Contains(r.out, "already protected with dpapi") || !strings.Contains(r.out, "key unprotect") {
+	s.mustGitSops(repo, "key", "seal", "--method", "dpapi") // keeps the plaintext (no terminal)
+	r := s.gitSops(repo, "key", "seal", "--method", "passphrase")
+	if r.code == 0 || !strings.Contains(r.out, "already protected with dpapi") || !strings.Contains(r.out, "key unseal") {
 		t.Fatalf("switching methods must be refused with guidance (code %d):\n%s", r.code, r.out)
 	}
-	// Without an explicit --method, a rerun just continues with the existing copy.
+	// Without an explicit --method, a rerun just continues with the existing copy (through the former name).
 	if r := s.gitSops(repo, "key", "protect"); r.code != 0 {
 		t.Fatalf("rerun without --method:\n%s", r.out)
 	}
-	s.mustGitSops(repo, "key", "unprotect")
+	s.mustGitSops(repo, "key", "unseal")
 	if _, err := os.Stat(s.keyFile + agekey.DPAPIExt); !os.IsNotExist(err) {
-		t.Fatal("unprotect must remove the DPAPI copy kept beside the plaintext key")
+		t.Fatal("unseal must remove the DPAPI copy kept beside the plaintext key")
 	}
 	if _, err := os.Stat(s.keyFile); err != nil {
 		t.Fatal("the plaintext key must remain")
+	}
+}
+
+func TestKeyProtectNamesRemainHiddenAliases(t *testing.T) {
+	s := newSandbox(t)
+	help := s.mustGitSops(t.TempDir(), "key", "--help")
+	if !strings.Contains(help, "seal") || !strings.Contains(help, "unseal") || strings.Contains(help, "protect ") {
+		t.Fatalf("key help must list seal and unseal, not the former names:\n%s", help)
+	}
+	for _, name := range []string{"protect", "unprotect"} {
+		r := s.gitSops(t.TempDir(), "key", name, "--help")
+		if r.code != 0 || !strings.Contains(r.out, "git-sops key "+name) {
+			t.Fatalf("key %s must still work (code %d):\n%s", name, r.code, r.out)
+		}
 	}
 }

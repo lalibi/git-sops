@@ -21,7 +21,7 @@ import (
 func newKeyCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "key",
-		Short: "Protect, unlock and inspect your local age identity",
+		Short: "Seal, unlock and inspect your local age identity",
 		Long: `Your age identity decrypts every protected file. These commands keep it encrypted at rest:
 
   dpapi       Windows only. Wrapped for your Windows account; no prompts. Protects against a
@@ -31,8 +31,16 @@ func newKeyCommand() *cobra.Command {
 
 Back up the plaintext key offline (for example in a password manager) before deleting it.`,
 	}
-	cmd.AddCommand(newKeyStatusCommand(), newKeyProtectCommand(), newKeyUnprotectCommand(),
-		newKeyUnlockCommand(), newKeyLockCommand(), newKeyEmitCommand(), newKeyAgentCommand())
+	cmd.AddCommand(newKeyStatusCommand(), newKeySealCommand(), newKeyUnsealCommand(),
+		newKeyUnlockCommand(), newKeyLockCommand(), newKeyEmitCommand(), newKeyAgentCommand(),
+		hiddenAlias("protect", newKeySealCommand()), hiddenAlias("unprotect", newKeyUnsealCommand()))
+	return cmd
+}
+
+// hiddenAlias keeps a former command name working without listing it in help or completion.
+// Cobra lists a command's Aliases in its help, so the old name is a separate hidden command.
+func hiddenAlias(name string, cmd *cobra.Command) *cobra.Command {
+	cmd.Use, cmd.Hidden = name, true
 	return cmd
 }
 
@@ -67,7 +75,7 @@ func newKeyStatusCommand() *cobra.Command {
 			if s.Kind == agekey.KindPlaintext {
 				if p, err := agekey.ProtectedCopy(); err == nil && p != nil {
 					ui.Row(ui.StatusWarn, "Plaintext", "still in use beside a protected copy", p.Path,
-						"Back it up, then run `git-sops key protect --delete-plaintext`.")
+						"Back it up, then run `git-sops key seal --delete-plaintext`.")
 				}
 			}
 			return nil
@@ -117,18 +125,18 @@ func readNewPassphrase() ([]byte, error) {
 	return pass, nil
 }
 
-func newKeyProtectCommand() *cobra.Command {
+func newKeySealCommand() *cobra.Command {
 	var method string
 	var deletePlaintext bool
 	cmd := &cobra.Command{
-		Use:   "protect",
+		Use:   "seal",
 		Short: "Encrypt your plaintext age identity at rest (DPAPI or passphrase)",
-		Example: `  git-sops key protect                          # DPAPI on Windows, passphrase elsewhere
-  git-sops key protect --method passphrase
-  git-sops key protect --delete-plaintext       # after backing up the plaintext key`,
+		Example: `  git-sops key seal                             # DPAPI on Windows, passphrase elsewhere
+  git-sops key seal --method passphrase
+  git-sops key seal --delete-plaintext          # after backing up the plaintext key`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			ui.Header("key protect", "")
+			ui.Header("key seal", "")
 			kind, err := parseMethod(method)
 			if err != nil {
 				return err
@@ -148,7 +156,7 @@ func newKeyProtectCommand() *cobra.Command {
 				current = s
 			}
 			if current != nil && cmd.Flags().Changed("method") && current.Kind != kind {
-				return fmt.Errorf("the identity is already protected with %s (%s); run 'git-sops key unprotect' first to switch to %s",
+				return fmt.Errorf("the identity is already protected with %s (%s); run 'git-sops key unseal' first to switch to %s",
 					current.Kind, current.Path, method)
 			}
 
@@ -184,7 +192,7 @@ func newKeyProtectCommand() *cobra.Command {
 			}
 			if !deletePlaintext {
 				ui.Warnf("The plaintext key file is still in place and still used: %s", s.Path)
-				ui.Printf("  After backing it up, run %s.", ui.Code("git-sops key protect --delete-plaintext"))
+				ui.Printf("  After backing it up, run %s.", ui.Code("git-sops key seal --delete-plaintext"))
 				return nil
 			}
 			if err := agekey.RemovePlaintext(true); err != nil {
@@ -212,13 +220,13 @@ func printEmitHint() {
 	ui.Printf("  SOPS_AGE_KEY_CMD='\"%s\" key emit'", filepath.ToSlash(exe))
 }
 
-func newKeyUnprotectCommand() *cobra.Command {
+func newKeyUnsealCommand() *cobra.Command {
 	return &cobra.Command{
-		Use:   "unprotect",
+		Use:   "unseal",
 		Short: "Restore the plaintext key file from the protected identity",
 		Args:  cobra.NoArgs,
 		RunE: func(*cobra.Command, []string) error {
-			ui.Header("key unprotect", "")
+			ui.Header("key unseal", "")
 			if err := agekey.Unprotect(true); err != nil {
 				return err
 			}
@@ -247,7 +255,7 @@ func newKeyUnlockCommand() *cobra.Command {
 			case agekey.KindNone:
 				return errors.New("no age identity was found")
 			case agekey.KindPlaintext:
-				ui.Infof("The identity is not protected; there is nothing to unlock (see 'git-sops key protect').")
+				ui.Infof("The identity is not protected; there is nothing to unlock (see 'git-sops key seal').")
 				return nil
 			case agekey.KindPlugin, agekey.KindDPAPI:
 				ui.Infof("This identity (%s) unlocks without the agent.", s.Kind)

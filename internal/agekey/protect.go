@@ -192,7 +192,7 @@ func Protect(kind Kind, passphrase []byte) (*Store, error) {
 	f, err := openPrivate(target, true)
 	if err != nil {
 		if errors.Is(err, os.ErrExist) {
-			return nil, fmt.Errorf("%s already exists; remove it or run 'git-sops key unprotect' first", target)
+			return nil, fmt.Errorf("%s already exists; remove it or run 'git-sops key unseal' first", target)
 		}
 		return nil, err
 	}
@@ -257,7 +257,7 @@ func RemovePlaintext(prompt bool) error {
 		return err
 	}
 	if protected == nil {
-		return errors.New("refusing to remove the only copy of the identity; run 'git-sops key protect' first")
+		return errors.New("refusing to remove the only copy of the identity; run 'git-sops key seal' first")
 	}
 	plain, err := os.ReadFile(base)
 	if err != nil {

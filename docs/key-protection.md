@@ -32,17 +32,17 @@ All three need an offline backup or a second recipient. Before you start, store 
 ## DPAPI (Windows)
 
 ```powershell
-git-sops key protect                       # writes keys.txt.dpapi and keys.txt.pub, then offers to delete keys.txt
+git-sops key seal                          # writes keys.txt.dpapi and keys.txt.pub, then offers to delete keys.txt
 ```
 
-git-sops checks that the new file decrypts back to the same key before it offers to delete anything. If you keep the plaintext for now, delete it later with `git-sops key protect --delete-plaintext`. It checks the protected copy again before deleting.
+git-sops checks that the new file decrypts back to the same key before it offers to delete anything. If you keep the plaintext for now, delete it later with `git-sops key seal --delete-plaintext`. It checks the protected copy again before deleting.
 
 Git filters, `decrypt`, merges and diffs then unlock the key automatically.
 
 ## Passphrase
 
 ```text
-git-sops key protect --method passphrase   # asks twice; at least 12 characters
+git-sops key seal --method passphrase      # asks twice; at least 12 characters
 ```
 
 The key is stored as an armored, scrypt-encrypted age file (`keys.txt.age`), which the `age` CLI can also decrypt (`age -d keys.txt.age`).
@@ -79,7 +79,7 @@ Repository policies currently accept native `age1…` X25519 recipients only, so
 ## Undo
 
 ```text
-git-sops key unprotect            # restores keys.txt and removes the protected copy
+git-sops key unseal               # restores keys.txt and removes the protected copy
 ```
 
 ## Rolling out a new key without risk
