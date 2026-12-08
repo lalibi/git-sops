@@ -83,11 +83,8 @@ func RemoveRecipient(o Options) error {
 		return err
 	}
 	// The checklist reads the ciphertext the removed recipients received, before re-encryption.
-	g, err := gitx.New("")
+	g, err := gitx.Open(o.RepoPath)
 	if err != nil {
-		return err
-	}
-	if g.Dir, err = gitx.ToplevelOf(g.Exe, o.RepoPath); err != nil {
 		return err
 	}
 	before, _ := g.Output("rev-parse", "--verify", "--quiet", "HEAD")
@@ -288,7 +285,7 @@ func rekey(e *Env, path string) error {
 	if !st.Mode().IsRegular() {
 		return fmt.Errorf("cannot re-encrypt non-regular file %q", path)
 	}
-	blob, err := e.Git.Run(nil, "cat-file", "blob", ":"+path)
+	blob, err := e.Git.Blob(":" + path)
 	if err != nil {
 		return err
 	}

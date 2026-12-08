@@ -22,11 +22,8 @@ type ReviewOptions struct {
 // Review summarizes what a range of commits changes about who can read which files, and fails
 // when a protected path received plaintext in any commit of the range. It needs no private key.
 func Review(o Options, ro ReviewOptions) (*ReviewReport, error) {
-	g, err := gitx.New("")
+	g, err := gitx.Open(o.RepoPath)
 	if err != nil {
-		return nil, err
-	}
-	if g.Dir, err = gitx.ToplevelOf(g.Exe, o.RepoPath); err != nil {
 		return nil, err
 	}
 	sopsExe, err := sopsx.Find()
@@ -151,12 +148,11 @@ func (r *reviewReport) row(status ui.Status, label, value string, details ...str
 
 // policyAt reads the managed .sops.yaml of a commit. raw is nil when the commit has none.
 func policyAt(g *gitx.Git, commit string) (policy *config.Managed, raw []byte, err error) {
-	raw, err = g.Run(nil, "cat-file", "blob", commit+":.sops.yaml")
+	raw, err = g.Blob(commit + ":.sops.yaml")
+	if _, missing := errors.AsType[*gitx.ExitError](err); missing {
+		return nil, nil, nil // no policy in this commit
+	}
 	if err != nil {
-		var exitErr *gitx.ExitError
-		if errors.As(err, &exitErr) {
-			return nil, nil, nil // no policy in this commit
-		}
 		return nil, nil, err
 	}
 	policy, err = config.ParseManaged(raw)
@@ -267,22 +263,7 @@ func (r *reviewReport) policy(g *gitx.Git, base, head string) error {
 
 // attributesAt reads the effective filter attribute of paths as the given commit's .gitattributes sets it.
 func attributesAt(g *gitx.Git, commit string, paths []string) (map[string]string, error) {
-	if len(paths) == 0 {
-		return map[string]string{}, nil
-	}
-	out, err := g.Run([]byte(strings.Join(paths, "\x00")+"\x00"), "check-attr", "--source="+commit, "-z", "--stdin", "filter")
-	if err != nil {
-		return nil, err
-	}
-	fields := strings.Split(strings.TrimSuffix(string(out), "\x00"), "\x00")
-	if len(fields) != 3*len(paths) {
-		return nil, errors.New("incomplete filter attributes from Git")
-	}
-	attrs := make(map[string]string, len(paths))
-	for i := 0; i < len(fields); i += 3 {
-		attrs[fields[i]] = fields[i+2]
-	}
-	return attrs, nil
+	return g.Attribute("filter", paths, "--source="+commit)
 }
 
 func (r *reviewReport) protection(g *gitx.Git, base, head string) error {
@@ -353,12 +334,14 @@ func (r *reviewReport) plaintext(g *gitx.Git, s *sopsx.Client, base, head string
 
 	checked := map[string]bool{}
 	var leaks []string
+	blobs := g.Blobs()
+	defer blobs.Close()
 	for _, c := range changes {
 		if before[c.path] != "sops" && after[c.path] != "sops" || checked[c.blob] {
 			continue
 		}
 		checked[c.blob] = true
-		data, err := g.Run(nil, "cat-file", "blob", c.blob)
+		data, err := blobs.Read(c.blob)
 		if err != nil {
 			return err
 		}

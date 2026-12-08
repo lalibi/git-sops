@@ -120,16 +120,12 @@ func finishRotation(o *setup.Options) error {
 // rotationRepo returns the repository around o.RepoPath and its managed policy, or a nil policy
 // outside a repository or when git-sops does not manage its .sops.yaml.
 func rotationRepo(o *setup.Options) (string, *config.Managed, error) {
-	g, err := gitx.New("")
+	g, err := gitx.Open(o.RepoPath)
 	if err != nil {
 		return "", nil, nil
 	}
-	root, err := gitx.ToplevelOf(g.Exe, o.RepoPath)
-	if err != nil {
-		return "", nil, nil
-	}
-	managed, err := config.ReadManaged(filepath.Join(root, ".sops.yaml"))
-	return root, managed, err
+	managed, err := config.ReadManaged(filepath.Join(g.Dir, ".sops.yaml"))
+	return g.Dir, managed, err
 }
 
 func listsAny(m *config.Managed, keys []string) bool {

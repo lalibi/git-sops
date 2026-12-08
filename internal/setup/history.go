@@ -235,7 +235,7 @@ func EncryptHistory(o Options, approved bool) error {
 			return err
 		}
 		for _, p := range append(attributes, ".gitattributes", ".sops.yaml") {
-			b, err := e.Git.Run(nil, "cat-file", "blob", "HEAD:"+p)
+			b, err := e.Git.Blob("HEAD:" + p)
 			if err != nil {
 				return err
 			}
@@ -329,7 +329,7 @@ func rewriteHeaders(data []byte, replace func(string, string) (string, error)) (
 	}
 	var out []string
 	skip := false
-	for _, line := range strings.Split(string(parts[0]), "\n") {
+	for line := range strings.SplitSeq(string(parts[0]), "\n") {
 		if strings.HasPrefix(line, " ") {
 			if !skip {
 				out = append(out, line)
@@ -473,7 +473,7 @@ func (r *historyRewriter) tree(oid, prefix string) (string, error) {
 				return "", fmt.Errorf("unsupported attributes entry %q", path)
 			}
 			foundAttrs = true
-			original, readErr := r.git.Run(nil, "cat-file", "blob", blob)
+			original, readErr := r.git.Blob(blob)
 			if readErr != nil {
 				return "", readErr
 			}
@@ -540,12 +540,9 @@ func relativeSpecs(specs []config.Spec, prefix string) []config.Spec {
 		if s.IsDirectory && strings.HasPrefix(prefix, s.RelativePath+"/") {
 			s.AttributePattern = "/**"
 			out = append(out, s)
-		} else if strings.HasPrefix(s.RelativePath, prefix) {
-			rel := strings.TrimPrefix(s.RelativePath, prefix)
-			if rel != "" {
-				s.AttributePattern = config.AttributePattern(rel, s.IsDirectory)
-				out = append(out, s)
-			}
+		} else if rel, ok := strings.CutPrefix(s.RelativePath, prefix); ok && rel != "" {
+			s.AttributePattern = config.AttributePattern(rel, s.IsDirectory)
+			out = append(out, s)
 		}
 	}
 	return out
@@ -556,7 +553,7 @@ func (r *historyRewriter) encryptBlob(oid, path string) (string, error) {
 	if mapped := r.blobs[key]; mapped != "" {
 		return mapped, nil
 	}
-	plain, err := r.git.Run(nil, "cat-file", "blob", oid)
+	plain, err := r.git.Blob(oid)
 	if err != nil {
 		return "", err
 	}
@@ -590,7 +587,7 @@ func historyRefs(g *gitx.Git) (map[string]string, error) {
 		return nil, err
 	}
 	refs := map[string]string{}
-	for _, line := range strings.Split(out, "\n") {
+	for line := range strings.SplitSeq(out, "\n") {
 		f := strings.Fields(line)
 		if len(f) == 2 {
 			refs[f[0]] = f[1]

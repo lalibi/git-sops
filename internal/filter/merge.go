@@ -60,9 +60,8 @@ func Merge(g *gitx.Git, s *sopsx.Client, path string, base, ours, theirs []byte,
 
 	merged, runErr := g.Run(nil, args...)
 	if runErr != nil {
-		var exitErr *gitx.ExitError
 		// merge-file exits with the number of conflicts, capped at 127; anything else is a failure.
-		if !errors.As(runErr, &exitErr) || exitErr.Code < 1 || exitErr.Code > 127 {
+		if exitErr, ok := errors.AsType[*gitx.ExitError](runErr); !ok || exitErr.Code < 1 || exitErr.Code > 127 {
 			return nil, false, runErr
 		}
 		return merged, true, nil

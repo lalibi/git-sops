@@ -182,15 +182,11 @@ func newBuildHookCommand(o *setup.Options) *cobra.Command {
 		Short: "Write " + setup.BuildHookFile + " so .NET builds unseal protected files first (F5 without code changes)",
 		Args:  cobra.NoArgs,
 		RunE: func(*cobra.Command, []string) error {
-			g, err := gitx.New("")
+			g, err := gitx.Open(o.RepoPath)
 			if err != nil {
 				return err
 			}
-			root, err := gitx.ToplevelOf(g.Exe, o.RepoPath)
-			if err != nil {
-				return err
-			}
-			created, err := setup.InstallBuildHook(root)
+			created, err := setup.InstallBuildHook(g.Dir)
 			if err != nil {
 				return err
 			}

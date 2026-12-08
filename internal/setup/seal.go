@@ -50,7 +50,7 @@ func (e *Env) say(o SealOptions, format string, args ...any) {
 // protectedWorkFiles lists tracked protected files, limited to paths (files or directories,
 // relative to the current directory). Unmerged files are reported separately.
 func (e *Env) protectedWorkFiles(paths []string) (files, unmerged []string, err error) {
-	all, err := e.Git.ZList("ls-files", "-z", ":(attr:filter=sops)")
+	all, err := e.protectedFiles()
 	if err != nil {
 		return nil, nil, err
 	}
@@ -112,7 +112,7 @@ func encrypted(s *sopsx.Client, path string, data []byte) bool {
 
 // sealFile replaces a plaintext working file with ciphertext. Unchanged content gets the exact
 // staged ciphertext, so Git sees no change; changed content is encrypted and stays an unstaged change.
-func (e *Env) sealFile(path string, auto bool, r *sealReport) error {
+func (e *Env) sealFile(staged func(string) ([]byte, error), path string, auto bool, r *sealReport) error {
 	work, err := worktree.ReadFile(e.Root, path)
 	if errors.Is(err, os.ErrNotExist) {
 		return nil // deleted in the working tree: nothing to seal
@@ -120,7 +120,7 @@ func (e *Env) sealFile(path string, auto bool, r *sealReport) error {
 	if err != nil {
 		return err
 	}
-	index, err := e.Git.Run(nil, "cat-file", "blob", ":"+path)
+	index, err := staged(":" + path)
 	if err != nil {
 		return err
 	}
@@ -129,8 +129,7 @@ func (e *Env) sealFile(path string, auto bool, r *sealReport) error {
 	}
 	if encrypted(e.Sops, path, index) {
 		plain, err := e.Sops.Decrypt(path, index)
-		var keyErr *sopsx.KeyError
-		if errors.As(err, &keyErr) {
+		if _, noKey := errors.AsType[*sopsx.KeyError](err); noKey {
 			return err
 		}
 		if err == nil && bytes.Equal(plain, work) {
@@ -164,7 +163,7 @@ func (e *Env) sealFile(path string, auto bool, r *sealReport) error {
 }
 
 // unsealFile decrypts a working file that holds ciphertext, keeping any edits made while sealed.
-func (e *Env) unsealFile(path string, r *sealReport) error {
+func (e *Env) unsealFile(staged func(string) ([]byte, error), path string, r *sealReport) error {
 	work, err := worktree.ReadFile(e.Root, path)
 	if errors.Is(err, os.ErrNotExist) {
 		return nil
@@ -177,8 +176,7 @@ func (e *Env) unsealFile(path string, r *sealReport) error {
 	}
 	plain, err := e.Sops.Decrypt(path, work)
 	if err != nil {
-		var keyErr *sopsx.KeyError
-		if errors.As(err, &keyErr) {
+		if _, noKey := errors.AsType[*sopsx.KeyError](err); noKey {
 			return err
 		}
 		if locked, policyErr := filter.Locked(e.Sops, path, work); policyErr == nil && locked {
@@ -191,7 +189,7 @@ func (e *Env) unsealFile(path string, r *sealReport) error {
 		return err
 	}
 	r.changed = append(r.changed, path)
-	if index, err := e.Git.Run(nil, "cat-file", "blob", ":"+path); err == nil && bytes.Equal(index, work) {
+	if index, err := staged(":" + path); err == nil && bytes.Equal(index, work) {
 		r.unchanged = append(r.unchanged, path)
 	}
 	return nil
@@ -226,8 +224,10 @@ func Seal(o Options, so SealOptions) error {
 		return err
 	}
 	var r sealReport
+	blobs := e.Git.Blobs()
+	defer blobs.Close()
 	for _, path := range files {
-		if err := e.sealFile(path, so.Auto, &r); err != nil {
+		if err := e.sealFile(blobs.Read, path, so.Auto, &r); err != nil {
 			return err
 		}
 	}
@@ -285,8 +285,10 @@ func Unseal(o Options, so SealOptions) error {
 		return err
 	}
 	var r sealReport
+	blobs := e.Git.Blobs()
+	defer blobs.Close()
 	for _, path := range files {
-		if err := e.unsealFile(path, &r); err != nil {
+		if err := e.unsealFile(blobs.Read, path, &r); err != nil {
 			return err
 		}
 	}
@@ -341,19 +343,11 @@ func startSealTimer(root string, deadline time.Time) error {
 // ExpireUnseal seals the worktree when a timed unseal has run out and its timer did not fire
 // (for example after a reboot). It is called by interactive commands, never by Git filters.
 func ExpireUnseal(o Options) {
-	path := o.RepoPath
-	if path == "" {
-		path = "."
-	}
-	g, err := gitx.New("")
+	g, err := gitx.Open(o.RepoPath)
 	if err != nil {
 		return
 	}
-	root, err := gitx.ToplevelOf(g.Exe, path)
-	if err != nil {
-		return
-	}
-	state, err := sealstate.Load(root)
+	state, err := sealstate.Load(g.Dir)
 	if err != nil || state.Sealed() || state.Deadline.IsZero() || time.Now().Before(state.Deadline) {
 		return
 	}
@@ -484,7 +478,7 @@ func Edit(o Options, path string, editor []string) error {
 	reseal := e.Sealed || encrypted(e.Sops, rel, work)
 
 	var r sealReport
-	if err := e.withLock(func() error { return e.unsealFile(rel, &r) }); err != nil {
+	if err := e.withLock(func() error { return e.unsealFile(e.Git.Blob, rel, &r) }); err != nil {
 		return err
 	}
 	e.refreshIndex(&r)
@@ -502,7 +496,7 @@ func Edit(o Options, path string, editor []string) error {
 		ui.Printf("  For VS Code, set GIT_SOPS_EDITOR=\"code --wait\".")
 		return nil
 	}
-	if err := e.withLock(func() error { return e.sealFile(rel, false, &r) }); err != nil {
+	if err := e.withLock(func() error { return e.sealFile(e.Git.Blob, rel, false, &r) }); err != nil {
 		return errors.Join(runErr, err)
 	}
 	e.refreshIndex(&r)
@@ -545,15 +539,11 @@ func TimerLog(root string) (string, error) {
 
 // LogTimerFailure appends a timer failure to TimerLog.
 func LogTimerFailure(o Options, failure error) {
-	g, err := gitx.New("")
+	g, err := gitx.Open(o.RepoPath)
 	if err != nil {
 		return
 	}
-	root, err := gitx.ToplevelOf(g.Exe, o.RepoPath)
-	if err != nil {
-		return
-	}
-	path, err := TimerLog(root)
+	path, err := TimerLog(g.Dir)
 	if err != nil {
 		return
 	}
@@ -572,12 +562,14 @@ func (e *Env) verifyAccess() error {
 	if err != nil {
 		return err
 	}
-	protected, err := e.Git.ZList("ls-files", "-z", ":(attr:filter=sops)")
+	protected, err := e.protectedFiles()
 	if err != nil {
 		return err
 	}
+	blobs := e.Git.Blobs()
+	defer blobs.Close()
 	for _, path := range protected {
-		blob, err := e.Git.Run(nil, "cat-file", "blob", ":"+path)
+		blob, err := blobs.Read(":" + path)
 		if err != nil {
 			return err
 		}

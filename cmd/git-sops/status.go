@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -28,15 +29,11 @@ func newStatusCommand(o *setup.Options) *cobra.Command {
 		Example: "  git-sops status secrets/ README.md\n  git-sops status --protected '**/*.env'\n  git-sops status --json",
 		RunE: func(cmd *cobra.Command, paths []string) error {
 			startJSON(asJSON)
-			g, err := gitx.New(o.RepoPath)
+			g, err := gitx.Open(o.RepoPath)
 			if err != nil {
 				return err
 			}
-			root, err := gitx.ToplevelOf(g.Exe, o.RepoPath)
-			if err != nil {
-				return err
-			}
-			g.Dir = root
+			root := g.Dir
 			setup.ExpireUnseal(*o)
 			listArgs := []string{"ls-files", "--stage", "-z"}
 			if len(paths) > 0 {
@@ -58,7 +55,7 @@ func newStatusCommand(o *setup.Options) *cobra.Command {
 				meta, path, ok := strings.Cut(entry, "\t")
 				fields := strings.Fields(meta)
 				if !ok || len(fields) != 3 {
-					return fmt.Errorf("invalid index entry")
+					return errors.New("invalid index entry")
 				}
 				if !seen[path] {
 					files = append(files, path)
@@ -89,6 +86,8 @@ func newStatusCommand(o *setup.Options) *cobra.Command {
 				return err
 			}
 			s := &sopsx.Client{Exe: exe, Dir: root}
+			blobs := g.Blobs()
+			defer blobs.Close()
 			var rows []statusRow
 			protectedCount, issues := 0, 0
 			for _, path := range files {
@@ -108,13 +107,12 @@ func newStatusCommand(o *setup.Options) *cobra.Command {
 						problem = true
 					}
 				} else if protected || !onlyProtected {
-					blob, err := g.Run(nil, "cat-file", "blob", ":"+path)
+					blob, err := blobs.Read(":" + path)
 					if err != nil {
 						return err
 					}
-					encrypted := s.IsEncrypted(path, blob)
 					state = "plaintext"
-					if encrypted {
+					if s.IsEncrypted(path, blob) {
 						state = "encrypted"
 					} else if protected {
 						state = "plaintext (!)"

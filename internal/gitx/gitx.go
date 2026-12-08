@@ -66,8 +66,7 @@ func (g *Git) Run(stdin []byte, args ...string) ([]byte, error) {
 	cmd.Stderr = &stderr
 
 	if err := cmd.Run(); err != nil {
-		var exitErr *exec.ExitError
-		if errors.As(err, &exitErr) {
+		if exitErr, ok := errors.AsType[*exec.ExitError](err); ok {
 			return stdout.Bytes(), &ExitError{Args: args, Code: exitErr.ExitCode(), Stderr: stderr.String()}
 		}
 		return nil, err
@@ -93,13 +92,22 @@ func (g *Git) Passthrough(args ...string) error {
 	cmd.Stderr = os.Stderr
 
 	if err := cmd.Run(); err != nil {
-		var exitErr *exec.ExitError
-		if errors.As(err, &exitErr) {
+		if exitErr, ok := errors.AsType[*exec.ExitError](err); ok {
 			return &ExitError{Args: args, Code: exitErr.ExitCode()}
 		}
 		return err
 	}
 	return nil
+}
+
+// Blob returns the content of the blob that spec names, such as ":path" or "HEAD:path".
+func (g *Git) Blob(spec string) ([]byte, error) {
+	return g.Run(nil, "cat-file", "blob", spec)
+}
+
+// GitPath returns the absolute path of name inside the Git directory, as git rev-parse --git-path resolves it.
+func (g *Git) GitPath(name string) (string, error) {
+	return g.Output("rev-parse", "--path-format=absolute", "--git-path", name)
 }
 
 // ZList runs git and splits its NUL-delimited stdout into entries.
@@ -110,7 +118,7 @@ func (g *Git) ZList(args ...string) ([]string, error) {
 	}
 
 	var result []string
-	for _, part := range strings.Split(string(out), "\x00") {
+	for part := range strings.SplitSeq(string(out), "\x00") {
 		if part != "" {
 			result = append(result, part)
 		}
@@ -140,25 +148,31 @@ func (g *Git) TrackedFilterPaths(keep func(string) bool) ([]string, error) {
 // FilterAttributes reads each path's effective filter in one Git call. Use the
 // working attributes before git add and the cached attributes to audit an index.
 func (g *Git) FilterAttributes(paths []string, cached bool) (map[string]string, error) {
-	if len(paths) == 0 {
-		return nil, nil
-	}
-	args := []string{"check-attr"}
 	if cached {
-		args = append(args, "--cached")
+		return g.Attribute("filter", paths, "--cached")
 	}
-	out, err := g.Run([]byte(strings.Join(paths, "\x00")+"\x00"), append(args, "-z", "--stdin", "filter")...)
+	return g.Attribute("filter", paths)
+}
+
+// Attribute reads one attribute of each path in one Git call. source is empty for the working
+// tree's .gitattributes, "--cached" for the index or "--source=<commit>" for a commit.
+func (g *Git) Attribute(name string, paths []string, source ...string) (map[string]string, error) {
+	if len(paths) == 0 {
+		return map[string]string{}, nil
+	}
+	args := append(append([]string{"check-attr"}, source...), "-z", "--stdin", name)
+	out, err := g.Run([]byte(strings.Join(paths, "\x00")+"\x00"), args...)
 	if err != nil {
 		return nil, err
 	}
 	fields := strings.Split(strings.TrimSuffix(string(out), "\x00"), "\x00")
 	if len(fields) != 3*len(paths) {
-		return nil, errors.New("incomplete filter attributes from Git")
+		return nil, fmt.Errorf("incomplete %s attributes from Git", name)
 	}
 	attrs := make(map[string]string, len(paths))
 	for i, path := range paths {
-		if fields[i*3] != path || fields[i*3+1] != "filter" {
-			return nil, errors.New("unexpected filter attribute response from Git")
+		if fields[i*3] != path || fields[i*3+1] != name {
+			return nil, fmt.Errorf("unexpected %s attribute response from Git", name)
 		}
 		attrs[path] = fields[i*3+2]
 	}
@@ -179,7 +193,7 @@ func (g *Git) Version() ([3]int, error) {
 	}
 
 	var v [3]int
-	for i := 0; i < 3; i++ {
+	for i := range 3 {
 		if m[i+1] != "" {
 			v[i], _ = strconv.Atoi(m[i+1])
 		}
@@ -188,7 +202,7 @@ func (g *Git) Version() ([3]int, error) {
 }
 
 func VersionAtLeast(have, want [3]int) bool {
-	for i := 0; i < 3; i++ {
+	for i := range 3 {
 		if have[i] != want[i] {
 			return have[i] > want[i]
 		}
@@ -198,6 +212,18 @@ func VersionAtLeast(have, want [3]int) bool {
 
 func FormatVersion(v [3]int) string {
 	return fmt.Sprintf("%d.%d.%d", v[0], v[1], v[2])
+}
+
+// Open finds git and the working-tree root containing path, and runs git there.
+func Open(path string) (*Git, error) {
+	g, err := New("")
+	if err != nil {
+		return nil, err
+	}
+	if g.Dir, err = ToplevelOf(g.Exe, path); err != nil {
+		return nil, err
+	}
+	return g, nil
 }
 
 // ToplevelOf resolves the working-tree root containing path.

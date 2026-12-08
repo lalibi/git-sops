@@ -65,12 +65,12 @@ func Clean(g *gitx.Git, s *sopsx.Client, path string, input []byte) ([]byte, err
 	var indexBlob, current []byte
 	haveCurrent := false
 
-	if blob, err := g.Run(nil, "cat-file", "blob", ":"+path); err == nil {
+	if blob, err := g.Blob(":" + path); err == nil {
 		indexBlob = blob
 		// Decrypting tells ciphertext apart from plaintext that was committed
 		// before protection was enabled; both look identical to Git.
 		plain, err := s.Decrypt(path, blob)
-		if keyErr := (*sopsx.KeyError)(nil); errors.As(err, &keyErr) {
+		if _, noKey := errors.AsType[*sopsx.KeyError](err); noKey {
 			// Without the key, unchanged plaintext would get fresh ciphertext and look modified.
 			return nil, fmt.Errorf("cannot compare '%s' with its staged version: %w", path, err)
 		}
@@ -159,7 +159,7 @@ func acceptCiphertext(g *gitx.Git, s *sopsx.Client, path string, input []byte) (
 // sameAsStaged reports whether input is the staged blob, or ciphertext of the same content,
 // and returns the staged blob.
 func sameAsStaged(g *gitx.Git, s *sopsx.Client, path string, input []byte) ([]byte, bool) {
-	staged, err := g.Run(nil, "cat-file", "blob", ":"+path)
+	staged, err := g.Blob(":" + path)
 	if err != nil {
 		return nil, false
 	}
@@ -195,9 +195,11 @@ func VerifyIndex(g *gitx.Git, s *sopsx.Client) (checked int, failures []string, 
 	if err != nil {
 		return 0, nil, err
 	}
+	blobs := g.Blobs()
+	defer blobs.Close()
 	var policy *config.Managed
 	if _, tracked := attrs[".sops.yaml"]; tracked {
-		data, err := g.Run(nil, "cat-file", "blob", ":.sops.yaml")
+		data, err := blobs.Read(":.sops.yaml")
 		if err != nil {
 			return 0, nil, err
 		}
@@ -229,7 +231,7 @@ func VerifyIndex(g *gitx.Git, s *sopsx.Client) (checked int, failures []string, 
 			continue
 		}
 		checked++
-		blob, err := g.Run(nil, "cat-file", "blob", ":"+path)
+		blob, err := blobs.Read(":" + path)
 		if err != nil || !s.IsEncrypted(path, blob) {
 			failures = append(failures, path)
 		} else if policy != nil && policy.Groups != nil {

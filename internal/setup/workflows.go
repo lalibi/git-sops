@@ -91,7 +91,7 @@ func NewEnv(o Options) (*Env, error) {
 			return nil, err
 		}
 		for _, state := range []string{"MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD", "rebase-merge", "rebase-apply", "sequencer"} {
-			path, err := g.Output("rev-parse", "--path-format=absolute", "--git-path", state)
+			path, err := g.GitPath(state)
 			if err != nil {
 				return nil, err
 			}
@@ -146,7 +146,7 @@ func assertCleanTrackedTree(e *Env) error {
 
 func splitList(s string) []string {
 	var out []string
-	for _, part := range strings.Split(s, ",") {
+	for part := range strings.SplitSeq(s, ",") {
 		if part = strings.TrimSpace(part); part != "" {
 			out = append(out, part)
 		}
@@ -298,20 +298,12 @@ func Init(o Options) error {
 		return err
 	}
 
-	paths := make([]string, len(specs))
-	for i, s := range specs {
-		paths[i] = s.RelativePath
-		if s.IsDirectory {
-			paths[i] += "/"
-		}
-	}
-
 	accessLine := "Recipient  " + id.Recipient
 	if policy.Groups != nil {
 		accessLine = "Groups     " + strings.Join(policy.GroupNames(), ", ")
 	}
 	ui.Box("Repository initialized for transparent SOPS encryption",
-		"Protected  "+strings.Join(paths, ", "),
+		"Protected  "+strings.Join(specPaths(specs), ", "),
 		accessLine,
 		"",
 		reviewChanges(o))
@@ -398,7 +390,7 @@ func chooseWorktreeState(e *Env, unseal, initializing bool) error {
 	case !state.Recorded && initializing:
 		state = sealstate.State{Mode: sealstate.Unsealed, Since: now}
 	case !state.Recorded:
-		protected, err := e.Git.ZList("ls-files", "-z", ":(attr:filter=sops)")
+		protected, err := e.protectedFiles()
 		if err != nil {
 			return err
 		}

@@ -185,15 +185,11 @@ func newVerifyCommand(o *setup.Options) *cobra.Command {
 		Short: "Check staged filter coverage and SOPS metadata for protected files (pre-commit)",
 		Args:  cobra.NoArgs,
 		RunE: func(*cobra.Command, []string) error {
-			g, err := gitx.New("")
-			if err != nil {
-				return err
-			}
 			sopsExe, err := sopsx.Find()
 			if err != nil {
 				return err
 			}
-			g.Dir, err = gitx.ToplevelOf(g.Exe, o.RepoPath)
+			g, err := gitx.Open(o.RepoPath)
 			if err != nil {
 				return err
 			}

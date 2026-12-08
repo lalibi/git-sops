@@ -2,6 +2,7 @@
 package setup
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"os"
@@ -34,6 +35,11 @@ func (e *Env) writeWorkFile(path string, data []byte, mode os.FileMode) error {
 		}
 	}
 	return worktree.WriteFile(e.Root, path, data, mode)
+}
+
+// protectedFiles lists the tracked files that the sops filter protects.
+func (e *Env) protectedFiles() ([]string, error) {
+	return e.Git.ZList("ls-files", "-z", ":(attr:filter=sops)")
 }
 
 // ExitCodeError makes the process exit with a specific code after printing Message.
@@ -80,7 +86,7 @@ func ConfigureLocal(e *Env) error {
 
 	var toSmudge []string
 	err = ui.Task("Configuring Git filter and pre-commit hook", func() error {
-		protected, err := e.Git.ZList("ls-files", "-z", ":(attr:filter=sops)")
+		protected, err := e.protectedFiles()
 		if err != nil {
 			return err
 		}
@@ -147,7 +153,7 @@ func ConfigureLocal(e *Env) error {
 }
 
 func hasHook(list, name string) bool {
-	for _, line := range strings.Split(list, "\n") {
+	for line := range strings.SplitSeq(list, "\n") {
 		if strings.HasSuffix(strings.TrimSpace(line), name) {
 			return true
 		}
@@ -155,43 +161,31 @@ func hasHook(list, name string) bool {
 	return false
 }
 
-// pendingDecryption selects protected files whose working copy still holds the ciphertext
-// (or is missing) while the index blob really is SOPS ciphertext.
+// pendingDecryption selects protected files whose working copy still holds the staged bytes
+// (or is missing) while the staged blob really is SOPS ciphertext.
 func (e *Env) pendingDecryption(protected []string) ([]string, error) {
+	blobs := e.Git.Blobs()
+	defer blobs.Close()
 	var pending []string
-
 	for _, path := range protected {
-		abs := filepath.Join(e.Root, filepath.FromSlash(path))
-
-		if _, err := os.Stat(abs); err == nil {
-			indexHash, err := e.Git.Output("rev-parse", ":"+path)
-			if err != nil {
-				return nil, err
-			}
-			workHash, err := e.Git.Output("hash-object", "--no-filters", "--", path)
-			if err != nil {
-				return nil, err
-			}
-			if indexHash != workHash {
-				continue
-			}
-		}
-
-		blob, err := e.Git.Run(nil, "cat-file", "blob", ":"+path)
+		blob, err := blobs.Read(":" + path)
 		if err != nil {
 			return nil, err
+		}
+		work, err := os.ReadFile(filepath.Join(e.Root, filepath.FromSlash(path)))
+		if err == nil && !bytes.Equal(work, blob) {
+			continue // decrypted or edited already
 		}
 		// Plaintext that was tracked before protection was enabled must be left alone.
 		if e.Sops.IsEncrypted(path, blob) {
 			pending = append(pending, path)
 		}
 	}
-
 	return pending, nil
 }
 
 func (e *Env) decryptToWorkingTree(path string) error {
-	blob, err := e.Git.Run(nil, "cat-file", "blob", ":"+path)
+	blob, err := e.Git.Blob(":" + path)
 	if err != nil {
 		return fmt.Errorf("could not read the encrypted index blob for '%s': %w", path, err)
 	}
@@ -239,8 +233,7 @@ func ValidateIndex(e *Env) error {
 	if _, err := e.Git.Run(nil, "hook", "run", "pre-commit"); err != nil {
 		s.Fail("SOPS index validation failed")
 
-		var exitErr *gitx.ExitError
-		if errors.As(err, &exitErr) && strings.TrimSpace(exitErr.Stderr) != "" {
+		if exitErr, ok := errors.AsType[*gitx.ExitError](err); ok && strings.TrimSpace(exitErr.Stderr) != "" {
 			return errors.New(strings.TrimSpace(exitErr.Stderr))
 		}
 		return errors.New("SOPS index validation failed")
@@ -366,13 +359,15 @@ func (e *Env) stagePath(path string) error {
 	}
 
 	renormalize := false
+	blobs := e.Git.Blobs()
 	for _, f := range tracked {
-		blob, err := e.Git.Run(nil, "cat-file", "blob", ":"+f)
+		blob, err := blobs.Read(":" + f)
 		if err != nil || !e.Sops.IsEncrypted(f, blob) {
 			renormalize = true
 			break
 		}
 	}
+	blobs.Close()
 
 	// Files tracked as plaintext have to be rewritten through the clean filter.
 	if renormalize {

@@ -27,7 +27,7 @@ func editAccess(e *Env, o Options, action string) error {
 		return errors.New("group access changes must stage the policy and affected ciphertext together")
 	}
 	if !o.DryRun {
-		path, err := e.Git.Output("rev-parse", "--path-format=absolute", "--git-path", "git-sops-access.lock")
+		path, err := e.Git.GitPath("git-sops-access.lock")
 		if err != nil {
 			return err
 		}
@@ -218,8 +218,10 @@ func editAccess(e *Env, o Options, action string) error {
 		if err := validateSelectedAttributes(e.Git, specs); err != nil {
 			return err
 		}
+		blobs := e.Git.Blobs()
+		defer blobs.Close()
 		for _, p := range newFiles {
-			cipher, err := e.Git.Run(nil, "cat-file", "blob", ":"+p)
+			cipher, err := blobs.Read(":" + p)
 			if err != nil {
 				return err
 			}

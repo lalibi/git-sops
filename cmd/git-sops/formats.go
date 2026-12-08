@@ -35,28 +35,23 @@ func installFormatResolver(repoPath string) {
 }
 
 func (a *attrFormats) init() {
-	g, err := gitx.New("")
-	if err != nil {
-		return
-	}
-	root, err := gitx.ToplevelOf(g.Exe, a.repoPath)
+	g, err := gitx.Open(a.repoPath)
 	if err != nil {
 		return // not in a repository: extensions only, as for decrypt without Git
 	}
-	g.Dir = root
-	if mentionsFormat(g, root) {
+	if mentionsFormat(g) {
 		a.g = g
 	}
 }
 
 // mentionsFormat reports whether any attributes file of the repository sets sops-format.
-func mentionsFormat(g *gitx.Git, root string) bool {
+func mentionsFormat(g *gitx.Git) bool {
 	files, _ := g.ZList("ls-files", "-z", "--", ":(glob)**/.gitattributes")
-	paths := []string{filepath.Join(root, ".gitattributes")}
+	paths := []string{filepath.Join(g.Dir, ".gitattributes")}
 	for _, f := range files {
-		paths = append(paths, filepath.Join(root, filepath.FromSlash(f)))
+		paths = append(paths, filepath.Join(g.Dir, filepath.FromSlash(f)))
 	}
-	if info, err := g.Output("rev-parse", "--path-format=absolute", "--git-path", "info/attributes"); err == nil {
+	if info, err := g.GitPath("info/attributes"); err == nil {
 		paths = append(paths, info)
 	}
 	for _, p := range paths {
@@ -86,12 +81,8 @@ func (a *attrFormats) format(path string) string {
 	if v, ok := a.cache[path]; ok {
 		return v
 	}
-	value := ""
-	if out, err := a.g.Run(nil, "check-attr", "-z", formatAttribute, "--", path); err == nil {
-		if fields := strings.Split(string(out), "\x00"); len(fields) >= 3 {
-			value = fields[2]
-		}
-	}
+	attrs, _ := a.g.Attribute(formatAttribute, []string{path})
+	value := attrs[path]
 	switch value {
 	case "unspecified", "unset", "set":
 		value = ""

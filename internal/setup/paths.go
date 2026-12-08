@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 
 	"github.com/lalibi/git-sops/internal/config"
 	"github.com/lalibi/git-sops/internal/ui"
@@ -81,10 +82,7 @@ func Protect(o Options) error {
 		if err := Stage(e, specs); err != nil {
 			return err
 		}
-		if err := ValidateIndex(e); err != nil {
-			return err
-		}
-		return nil
+		return ValidateIndex(e)
 	})
 	if err != nil {
 		return err
@@ -119,13 +117,7 @@ func Unprotect(o Options) error {
 		if err != nil {
 			return err
 		}
-		found := false
-		for _, s := range old {
-			if s.RelativePath == n {
-				found = true
-			}
-		}
-		if !found {
+		if !slices.ContainsFunc(old, func(s config.Spec) bool { return s.RelativePath == n }) {
 			covered := false
 			for _, s := range old {
 				if config.Matches(s, n) {

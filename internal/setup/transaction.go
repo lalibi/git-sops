@@ -35,7 +35,7 @@ func prepareLockedIndex(g *gitx.Git, index string, dst *os.File) error {
 // it with a rename. A failed operation never restores an old index over another
 // process's staged changes.
 func pathTransaction(e *Env, work func() error) error {
-	index, err := e.Git.Output("rev-parse", "--path-format=absolute", "--git-path", "index")
+	index, err := e.Git.GitPath("index")
 	if err != nil {
 		return err
 	}

@@ -27,14 +27,9 @@ func validateCommitOptions(o Options) error {
 	return nil
 }
 
+// recipientDifference returns the entries of a that b lacks.
 func recipientDifference(a, b []string) []string {
-	var out []string
-	for _, r := range a {
-		if !slices.Contains(b, r) {
-			out = append(out, r)
-		}
-	}
-	return out
+	return slices.DeleteFunc(slices.Clone(a), func(r string) bool { return slices.Contains(b, r) })
 }
 
 func generatedCommitMessage(command string, specs []config.Spec, recipients []string) string {
@@ -56,14 +51,15 @@ func generatedCommitMessage(command string, specs []config.Spec, recipients []st
 		pathsLabel = "Remove protection from the following paths:"
 	case "add-recipient", "remove-recipient", "replace-recipient", "group-set":
 		label := "Add the following public age recipients:"
-		if command == "replace-recipient" {
+		switch command {
+		case "replace-recipient":
 			label = "Replace the following public age recipients:"
-		} else if command == "remove-recipient" {
+		case "remove-recipient":
 			label = "Remove the following public age recipients:"
-		} else if command == "group-set" {
+		case "group-set":
 			label = "Set group membership to the following public age recipients:"
 		}
-		body.WriteString(label + "\n")
+		fmt.Fprintln(&body, label)
 		for _, r := range recipients {
 			fmt.Fprintf(&body, "- %s\n", r)
 		}
@@ -76,7 +72,7 @@ func generatedCommitMessage(command string, specs []config.Spec, recipients []st
 	} else if len(paths) == 0 {
 		body.WriteString("No paths are protected.\n")
 	} else {
-		body.WriteString(pathsLabel + "\n")
+		fmt.Fprintln(&body, pathsLabel)
 		for _, path := range paths {
 			fmt.Fprintf(&body, "- %s\n", path)
 		}
@@ -95,8 +91,7 @@ func commitChanges(e *Env, o Options, command string, specs []config.Spec, recip
 		ui.Okf("No staged changes; nothing to commit.")
 		return nil
 	}
-	var gitErr *gitx.ExitError
-	if !errors.As(err, &gitErr) || gitErr.Code != 1 {
+	if gitErr, ok := errors.AsType[*gitx.ExitError](err); !ok || gitErr.Code != 1 {
 		return err
 	}
 	message := o.Message

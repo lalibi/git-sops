@@ -63,14 +63,11 @@ func RunWithSecrets(o Options, files, argv []string) error {
 	cmd := exec.Command(argv[0], argv[1:]...)
 	cmd.Env = env
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
-	if err := cmd.Run(); err != nil {
-		var exitErr *exec.ExitError
-		if errors.As(err, &exitErr) {
-			return &ExitCodeError{Code: exitErr.ExitCode()}
-		}
-		return err
+	err := cmd.Run()
+	if exitErr, ok := errors.AsType[*exec.ExitError](err); ok {
+		return &ExitCodeError{Code: exitErr.ExitCode()}
 	}
-	return nil
+	return err
 }
 
 // SecretEnv turns a decrypted file into NAME, value pairs in file order. dotenv files are used

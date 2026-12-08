@@ -76,8 +76,10 @@ func ShowAccess(o Options, recipient ...string) (*AccessReport, error) {
 	}
 	counts := map[string]int{}
 	accessible := []string{}
+	blobs := e.Git.Blobs()
+	defer blobs.Close()
 	for _, file := range files {
-		blob, err := e.Git.Run(nil, "cat-file", "blob", ":"+file)
+		blob, err := blobs.Read(":" + file)
 		if err != nil {
 			return nil, err
 		}

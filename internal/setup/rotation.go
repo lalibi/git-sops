@@ -22,8 +22,10 @@ type Exposure struct {
 // whose metadata cannot be read is listed too: losing a value to rotate is worse than one more.
 func exposedTo(g *gitx.Git, rev string, paths, recipients []string) ([]Exposure, error) {
 	var out []Exposure
+	blobs := g.Blobs()
+	defer blobs.Close()
 	for _, path := range paths {
-		blob, err := g.Run(nil, "cat-file", "blob", rev+":"+path)
+		blob, err := blobs.Read(rev + ":" + path)
 		if err != nil {
 			continue // not in rev, so nobody received it from there
 		}

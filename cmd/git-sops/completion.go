@@ -95,15 +95,11 @@ func policyCompletion(choices func(*config.Managed) []string) cobra.CompletionFu
 		if err != nil {
 			return nil, cobra.ShellCompDirectiveNoFileComp
 		}
-		g, err := gitx.New(repo)
+		g, err := gitx.Open(repo)
 		if err != nil {
 			return nil, cobra.ShellCompDirectiveNoFileComp
 		}
-		root, err := gitx.ToplevelOf(g.Exe, repo)
-		if err != nil {
-			return nil, cobra.ShellCompDirectiveNoFileComp
-		}
-		policy, err := config.ReadManaged(filepath.Join(root, ".sops.yaml"))
+		policy, err := config.ReadManaged(filepath.Join(g.Dir, ".sops.yaml"))
 		if err != nil || policy == nil {
 			return nil, cobra.ShellCompDirectiveNoFileComp
 		}
