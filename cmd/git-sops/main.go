@@ -76,6 +76,7 @@ func newRootCommand() *cobra.Command {
 		newDecryptCommand(),
 		newFilterCommand("clean"),
 		newFilterCommand("smudge"),
+		newFilterProcessCommand(),
 		newTextconvCommand(),
 		newMergeCommand(),
 		newVerifyCommand(&opts),

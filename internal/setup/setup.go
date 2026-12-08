@@ -95,6 +95,8 @@ func ConfigureLocal(e *Env) error {
 		settings := [][]string{
 			{"filter.sops.clean", self + " clean %f"},
 			{"filter.sops.smudge", self + " smudge %f"},
+			// Git prefers the long-running process; clean and smudge remain for tools that read them.
+			{"filter.sops.process", self + " filter-process"},
 			{"filter.sops.required", "true"},
 			// cachetextconv stays off: it would store decrypted text in the repository.
 			{"diff.sops.textconv", self + " textconv"},

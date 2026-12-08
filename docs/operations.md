@@ -375,6 +375,14 @@ git -C 'C:\path\to\affected-repo' config --local --get filter.sops.clean
 
 The configured command should start with the quoted absolute executable path, rather than bare `git-sops`. `join` repairs these local commands without rewriting history.
 
+### `filter-process` fails after installing an older git-sops
+
+`join` configures `filter.sops.process`, so Git starts one `git-sops filter-process` for a whole command instead of one process per file. Releases before v0.9.0 do not have that command. If you replace the executable with an older release, Git reports that the filter process failed to start. Remove the setting so Git falls back to the per-file filters:
+
+```text
+git config --local --unset filter.sops.process
+```
+
 ### Git waits on SOPS, then reports that it was stopped
 
 Each SOPS run is stopped after 5 minutes, so a SOPS waiting for a hardware key or a prompt nobody can see does not freeze Git or your IDE. Set `GIT_SOPS_TIMEOUT` to a Go duration such as `15m` to allow longer, or to `0` to turn the limit off.

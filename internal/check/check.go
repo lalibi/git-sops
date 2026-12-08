@@ -201,7 +201,13 @@ func filterConfig(r *report, g *gitx.Git, clean string) {
 		return
 	}
 
-	for _, cmd := range []string{clean, smudge} {
+	// Git uses the long-running process when it is set, and clean/smudge otherwise.
+	process, _ := g.Output("config", "--local", "--get", "filter.sops.process")
+	commands := []string{clean, smudge}
+	if process != "" {
+		commands = append(commands, process)
+	}
+	for _, cmd := range commands {
 		if exe := commandExecutable(cmd); !resolves(exe) {
 			r.row(ui.StatusFail, "Git filter", "executable is missing", exe,
 				"Run `git-sops join` to point the filter at the current binary.")
@@ -213,7 +219,12 @@ func filterConfig(r *report, g *gitx.Git, clean string) {
 		r.row(ui.StatusWarn, "Git filter", "configured but not required", "A missing filter would silently commit plaintext.")
 		return
 	}
-	r.row(ui.StatusOK, "Git filter", "configured", clean)
+	if process == "" {
+		r.row(ui.StatusInfo, "Git filter", "configured, one process per file", clean,
+			"Run `git-sops join` to switch to the faster long-running filter.")
+		return
+	}
+	r.row(ui.StatusOK, "Git filter", "configured (long-running)", process)
 }
 
 func hookConfig(r *report, g *gitx.Git) {

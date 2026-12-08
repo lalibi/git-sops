@@ -33,40 +33,71 @@ func runFilter(mode, path string) error {
 	if err != nil {
 		return err
 	}
-
-	// Git runs filters in the worktree's top level. A sealed worktree keeps ciphertext on disk.
-	if mode == "smudge" {
-		state, err := sealstate.Load(".")
-		if err != nil {
-			return err
-		}
-		if state.Sealed() {
-			_, err = os.Stdout.Write(input)
-			return err
-		}
-	}
-
-	client, err := sopsClient()
+	out, err := new(filterSession).filter(mode, path, input)
 	if err != nil {
 		return err
 	}
-
-	var out []byte
-	if mode == "smudge" {
-		out, err = filter.Smudge(client, path, input)
-	} else {
-		g, gerr := gitx.New("")
-		if gerr != nil {
-			return gerr
-		}
-		out, err = filter.Clean(g, client, path, input)
-	}
-	if err != nil {
-		return err
-	}
-
 	_, err = os.Stdout.Write(out)
 	return err
+}
+
+// newFilterProcessCommand serves Git's long-running filter protocol: one process per Git
+// command filters every file, so SOPS, Git and the age identity are located only once.
+func newFilterProcessCommand() *cobra.Command {
+	return &cobra.Command{
+		Use:    "filter-process",
+		Short:  "Git long-running clean/smudge filter (invoked by Git)",
+		Args:   cobra.NoArgs,
+		Hidden: true,
+		RunE: func(*cobra.Command, []string) error {
+			s := new(filterSession)
+			return filter.Serve(os.Stdin, os.Stdout, s.filter, func(path string, err error) {
+				fmt.Fprintf(os.Stderr, "git-sops: %s: %v\n", path, err)
+			})
+		},
+	}
+}
+
+// filterSession resolves what the filters need on first use and keeps it for later files.
+// Git runs filters in the worktree's top level.
+type filterSession struct {
+	client *sopsx.Client
+	git    *gitx.Git
+	sealed *bool
+}
+
+func (s *filterSession) filter(mode, path string, input []byte) ([]byte, error) {
+	if mode == "smudge" {
+		if s.sealed == nil {
+			state, err := sealstate.Load(".")
+			if err != nil {
+				return nil, err
+			}
+			sealed := state.Sealed()
+			s.sealed = &sealed
+		}
+		if *s.sealed {
+			return input, nil // a sealed worktree keeps ciphertext on disk
+		}
+	}
+	if s.client == nil {
+		client, err := sopsClient()
+		if err != nil {
+			return nil, err
+		}
+		s.client = client
+	}
+	if mode == "smudge" {
+		return filter.Smudge(s.client, path, input)
+	}
+	if s.git == nil {
+		g, err := gitx.New("")
+		if err != nil {
+			return nil, err
+		}
+		s.git = g
+	}
+	return filter.Clean(s.git, s.client, path, input)
 }
 
 func sopsClient() (*sopsx.Client, error) {

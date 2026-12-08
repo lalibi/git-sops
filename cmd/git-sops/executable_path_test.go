@@ -29,7 +29,7 @@ func TestConfiguredExecutableSurvivesDifferentGitClientPath(t *testing.T) {
 		executable = binary // Match setup's fallback when symlink resolution is unavailable.
 	}
 	prefix := "'" + filepath.ToSlash(executable) + "'"
-	keys := []string{"filter.sops.clean", "filter.sops.smudge", "diff.sops.textconv", "merge.sops.driver", "hook.sops-index.command"}
+	keys := []string{"filter.sops.clean", "filter.sops.smudge", "filter.sops.process", "diff.sops.textconv", "merge.sops.driver", "hook.sops-index.command"}
 	assertPinned := func() {
 		t.Helper()
 		for _, key := range keys {
