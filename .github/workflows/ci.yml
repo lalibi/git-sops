@@ -48,6 +48,16 @@ jobs:
 
       - run: git --version
 
+      - name: Check formatting
+        if: runner.os == 'Linux'
+        run: |
+          unformatted=$(gofmt -l .)
+          if [ -n "$unformatted" ]; then
+            echo "gofmt would change:"
+            echo "$unformatted"
+            exit 1
+          fi
+
       - run: go vet ./...
 
       - name: Check reachable Go vulnerabilities

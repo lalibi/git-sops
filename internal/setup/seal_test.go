@@ -25,7 +25,7 @@ func TestRelativeToRootResolvesOtherSpellingsOfTheRoot(t *testing.T) {
 	e := &Env{Root: real}
 
 	for _, p := range []string{
-		filepath.Join(link, "secrets", "db.json"),           // does not exist yet
+		filepath.Join(link, "secrets", "db.json"),          // does not exist yet
 		filepath.Join(link, "secrets", "new", "token.txt"), // nor does its directory
 	} {
 		got, err := e.relativeToRoot(p)

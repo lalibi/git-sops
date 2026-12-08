@@ -4,7 +4,7 @@ Edit a secret as an ordinary file. When you run `git add`, Git sends it through 
 
 ## Install
 
-Download a binary for your platform from the [releases page](https://github.com/lalibi/git-sops/releases), or build from source with Go 1.27.4 or newer.
+Download a binary for your platform from the [releases page](https://github.com/lalibi/git-sops/releases), or build from source with Go 1.27.4 or newer. Release archives carry signed build provenance. To confirm that an archive was built by this repository's release workflow, run `gh attestation verify <archive> --repo lalibi/git-sops`.
 
 ```sh
 go install github.com/lalibi/git-sops/cmd/git-sops@latest
