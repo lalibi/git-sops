@@ -183,13 +183,13 @@ func Lock(root string) (unlock func(), err error) {
 		if err == nil {
 			fmt.Fprintf(f, "%d\n", os.Getpid())
 			f.Close()
-			return func() { os.Remove(path) }, nil
+			return holdLock(path), nil
 		}
 		if !errors.Is(err, os.ErrExist) {
 			return nil, err
 		}
-		// A lock left by a killed process must not block forever.
-		if info, err := os.Stat(path); err == nil && time.Since(info.ModTime()) > 5*time.Minute {
+		// A lock left by a killed process must not block forever. A live holder keeps it fresh.
+		if info, err := os.Stat(path); err == nil && time.Since(info.ModTime()) > staleLock {
 			os.Remove(path)
 			continue
 		}
@@ -197,5 +197,33 @@ func Lock(root string) (unlock func(), err error) {
 			return nil, fmt.Errorf("another git-sops seal or unseal is running in this worktree (%s)", path)
 		}
 		time.Sleep(200 * time.Millisecond)
+	}
+}
+
+// staleLock is how old an untouched lock must be before another process may take it over.
+const staleLock = 5 * time.Minute
+
+// holdLock refreshes the lock's modification time while it is held, so a seal that runs longer
+// than staleLock is never mistaken for a dead one. The returned function releases the lock.
+func holdLock(path string) (unlock func()) {
+	done := make(chan struct{})
+	stopped := make(chan struct{})
+	go func() {
+		defer close(stopped)
+		ticker := time.NewTicker(staleLock / 5)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-done:
+				return
+			case now := <-ticker.C:
+				os.Chtimes(path, now, now)
+			}
+		}
+	}()
+	return func() {
+		close(done)
+		<-stopped
+		os.Remove(path)
 	}
 }
