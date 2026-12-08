@@ -62,6 +62,21 @@ How the hook behaves:
 
 A running app sees ciphertext if you seal while it runs. ASP.NET Core reloads `appsettings*.json` when the files change, so seal after you stop debugging.
 
+## Running an app without unsealing
+
+`git-sops run` decrypts files in memory and passes their values to a command as environment variables. The worktree stays sealed, and the command's exit code is returned.
+
+```text
+git-sops run -f secrets/app.env -- npm start
+git-sops run -f appsettings.Development.json -- dotnet run
+```
+
+- A `.env` file supplies each `NAME=value` line as written.
+- JSON and YAML keys are joined with `__`, the convention .NET uses to read configuration from the environment. `ConnectionStrings:Default` becomes `ConnectionStrings__Default`, and list items are numbered (`Hosts__0`). INI files give `section__name`.
+- Repeat `-f` to load several files. A later file overrides an earlier one, and both override the inherited environment.
+
+.NET reads environment variables after `appsettings*.json`, so these values override the ciphertext the app finds on disk. Values in the environment are visible to other processes running as you, and to the command's child processes.
+
 ## Timed unseal and reminders
 
 `git-sops unseal --for 4h` records a deadline, and a background timer seals the worktree when it ends. If the timer does not run, for example after a reboot, the next `git-sops status` or `git-sops check` seals instead. An automatic seal skips files with uncommitted changes and warns about them. If the timer itself fails, it writes the reason to `<git-dir>/git-sops/seal-timer.log`.

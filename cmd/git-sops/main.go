@@ -69,6 +69,7 @@ func newRootCommand() *cobra.Command {
 		newUnsealCommand(&opts),
 		newShowCommand(&opts),
 		newEditCommand(&opts),
+		newRunCommand(&opts),
 		newBuildHookCommand(&opts),
 		newStatusCommand(&opts),
 		newInstallSopsCommand(),

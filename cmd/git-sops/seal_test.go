@@ -239,3 +239,26 @@ func TestBuildHookIsWrittenOnceAndNeverOverwritten(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestRunInjectsSecretsWithoutUnsealing(t *testing.T) {
+	s := newSandbox(t)
+	_, clone := sealedClone(t, s)
+	write(t, filepath.Join(clone, "app.env"), "API_TOKEN=from-env-file\n")
+	// Git runs alias commands through sh on every platform, so this prints the variables.
+	show := []string{"git", "-c", "alias.vars=!echo \"password=$password token=$API_TOKEN\"", "vars"}
+	out := s.mustGitSops(clone, append([]string{"run", "-f", "secrets/db.json", "-f", "app.env", "--"}, show...)...)
+	if !strings.Contains(out, "password=hunter2 token=from-env-file") {
+		t.Fatalf("run must pass decrypted values to the command:\n%s", out)
+	}
+	os.Remove(filepath.Join(clone, "app.env"))
+	assertSealed(t, clone, true)
+	assertClean(t, s, clone, "after run")
+
+	r := s.gitSops(clone, "run", "-f", "secrets/db.json", "git", "-c", "alias.fail=!exit 7", "fail")
+	if r.code != 7 {
+		t.Fatalf("run must exit with the command's exit code, got %d:\n%s", r.code, r.out)
+	}
+	if r := s.gitSops(clone, "run", "-f", "secrets/token.txt", "git", "--version"); r.code == 0 || !strings.Contains(r.out, "no names") {
+		t.Fatalf("a binary file must be refused (code %d):\n%s", r.code, r.out)
+	}
+}

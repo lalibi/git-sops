@@ -65,6 +65,7 @@ git-sops unseal --for 4h        # plaintext while you work, sealed again afterwa
 git-sops seal                   # seal now; uncommitted edits are kept, encrypted
 git-sops show secrets/db.json   # print one file without unsealing it
 git-sops edit secrets/db.json   # unseal one file in your editor, then seal it again
+git-sops run -f secrets/app.env -- npm start   # pass values as environment variables, still sealed
 git-sops build-hook             # .NET: unseal before each build, so F5 just works
 ```
 
