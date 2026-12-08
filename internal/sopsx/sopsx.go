@@ -150,9 +150,19 @@ func LooksEncrypted(blob []byte) bool {
 	return bytes.Contains(blob, []byte("sops")) && bytes.Contains(blob, []byte("mac"))
 }
 
-// IsEncrypted checks for SOPS metadata with filestatus. Authenticating the MAC
-// requires decryption. filestatus only accepts a file argument.
+// IsEncrypted reports whether blob carries SOPS metadata with a MAC, as `sops filestatus` does.
+// Authenticating the MAC requires decryption. Files in the shapes SOPS writes are classified
+// without starting SOPS; anything else is left to filestatus.
 func (c *Client) IsEncrypted(path string, blob []byte) bool {
+	format := TypesFor(path).Encrypted
+	if encrypted, sure := nativeStatus(format, blob); sure {
+		return encrypted
+	}
+	return c.fileStatus(format, path, blob)
+}
+
+// fileStatus runs `sops filestatus`, which only accepts a file argument.
+func (c *Client) fileStatus(format, path string, blob []byte) bool {
 	tmp, err := os.CreateTemp("", "sops-check-*"+filepath.Ext(path))
 	if err != nil {
 		return false
@@ -165,7 +175,7 @@ func (c *Client) IsEncrypted(path string, blob []byte) bool {
 		return false
 	}
 
-	out, err := c.run(nil, "filestatus", "--input-type", TypesFor(path).Encrypted, tmp.Name())
+	out, err := c.run(nil, "filestatus", "--input-type", format, tmp.Name())
 	if err != nil {
 		return false
 	}
