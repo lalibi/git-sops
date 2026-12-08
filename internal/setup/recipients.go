@@ -79,6 +79,9 @@ func RemoveRecipient(o Options) error {
 	if err := validateRecipients(o.Recipients); err != nil {
 		return err
 	}
+	if err := validateCommitOptions(o); err != nil {
+		return err
+	}
 	// The checklist reads the ciphertext the removed recipients received, before re-encryption.
 	g, err := gitx.New("")
 	if err != nil {
