@@ -14,18 +14,8 @@ import (
 	"github.com/lalibi/git-sops/internal/keyagent"
 )
 
-// withAgentSocket gives the sandbox its own short agent socket path.
-func withAgentSocket(t *testing.T, s *sandbox) string {
-	t.Helper()
-	dir, err := os.MkdirTemp("", "gsa")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { os.RemoveAll(dir) })
-	sock := filepath.Join(dir, "agent.sock")
-	s.env = append(s.env, keyagent.SocketEnv+"="+sock)
-	return sock
-}
+// withAgentSocket returns the sandbox's own agent socket path, which newSandbox sets up.
+func withAgentSocket(_ *testing.T, s *sandbox) string { return s.sock }
 
 // startAgent does what 'git-sops key unlock' does after reading the passphrase.
 func startAgent(t *testing.T, s *sandbox, identity []byte) {

@@ -13,6 +13,7 @@ import (
 
 	"filippo.io/age"
 	"github.com/lalibi/git-sops/internal/config"
+	"github.com/lalibi/git-sops/internal/keyagent"
 	"github.com/lalibi/git-sops/internal/sopsx"
 )
 
@@ -45,6 +46,8 @@ type sandbox struct {
 	t       *testing.T
 	keyFile string
 	env     []string
+	// sock is this sandbox's key agent socket, so tests running in parallel never share an agent.
+	sock string
 }
 
 func newSandbox(t *testing.T) *sandbox {
@@ -62,11 +65,20 @@ func newSandbox(t *testing.T) *sandbox {
 	if err := os.WriteFile(emptyConfig, nil, 0o644); err != nil {
 		t.Fatal(err)
 	}
+	// Unix socket paths are short: keep the agent socket in its own short temporary directory.
+	sockDir, err := os.MkdirTemp("", "gsa")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(sockDir) })
+	sock := filepath.Join(sockDir, "agent.sock")
 
 	return &sandbox{
 		t:       t,
 		keyFile: filepath.Join(dir, "keys", "keys.txt"),
+		sock:    sock,
 		env: append(os.Environ(),
+			keyagent.SocketEnv+"="+sock,
 			"GIT_CONFIG_GLOBAL="+emptyConfig,
 			"GIT_CONFIG_NOSYSTEM=1",
 			"GIT_AUTHOR_NAME=t", "GIT_AUTHOR_EMAIL=t@example.com",
