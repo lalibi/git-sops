@@ -300,6 +300,8 @@ When walking a directory, files that are not SOPS ciphertext are left alone. Onl
 
 `status`, `check`, `access` and `review` accept `--json`. Standard output then carries one JSON document, and the usual report goes to standard error, so CI logs still show it. Exit codes stay the same: `status` exits with 1 when the index has problems, `check` when something required is broken, and `review` when it finds plaintext (or, with `--strict`, any access change).
 
+Every document starts with `"schema_version": 1`. New fields can appear in any release, so ignore fields you do not know. A field is removed, renamed or changes meaning only together with a new `schema_version`. Check the number if your script depends on the exact shape. See [Compatibility](compatibility.md).
+
 ```sh
 git-sops status --json | jq -r '.files[] | select(.problem) | .path'
 git-sops review --json --strict "$BASE_SHA" > review.json

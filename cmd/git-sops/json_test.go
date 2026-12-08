@@ -29,12 +29,25 @@ func jsonOf(t *testing.T, s *sandbox, dir string, wantCode int, v any, args ...s
 	}
 	raw := stdout.String()
 	dec := json.NewDecoder(strings.NewReader(raw))
-	dec.DisallowUnknownFields()
-	if err := dec.Decode(v); err != nil {
-		t.Fatalf("git-sops %v --json: %v\nstdout:\n%s", args, err, stdout.String())
+	var doc map[string]json.RawMessage
+	if err := dec.Decode(&doc); err != nil {
+		t.Fatalf("git-sops %v --json: %v\nstdout:\n%s", args, err, raw)
 	}
 	if rest := strings.TrimSpace(raw[dec.InputOffset():]); rest != "" {
 		t.Fatalf("git-sops %v --json printed more than one document: %q", args, rest)
+	}
+	if version := string(doc["schema_version"]); version != "1" {
+		t.Fatalf("git-sops %v --json schema_version = %q, want 1", args, version)
+	}
+	delete(doc, "schema_version")
+	fields, err := json.Marshal(doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	strict := json.NewDecoder(bytes.NewReader(fields))
+	strict.DisallowUnknownFields()
+	if err := strict.Decode(v); err != nil {
+		t.Fatalf("git-sops %v --json: %v\nstdout:\n%s", args, err, raw)
 	}
 	if stderr.Len() == 0 && args[0] != "access" {
 		t.Errorf("git-sops %v --json must keep the human report on standard error", args)
