@@ -50,6 +50,7 @@ func newRootCommand() *cobra.Command {
 		SilenceErrors: true,
 	}
 	root.PersistentFlags().StringVarP(&opts.RepoPath, "repo", "C", ".", "path inside the target repository")
+	root.PersistentPreRun = func(*cobra.Command, []string) { installFormatResolver(opts.RepoPath) }
 
 	root.AddCommand(
 		newCompletionCommand(),

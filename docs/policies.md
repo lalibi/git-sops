@@ -162,7 +162,7 @@ Group policies use the header `# Managed by git-sops (recipient groups v2)`. Exi
 
 ## File formats
 
-The filter chooses a SOPS format from the original filename.
+The filter chooses a SOPS format from the original filename, unless the `sops-format` attribute sets one (see below).
 
 | Extension       | Plaintext input | Repository representation |
 | --------------- | --------------- | ------------------------- |
@@ -171,6 +171,20 @@ The filter chooses a SOPS format from the original filename.
 | `.env`          | dotenv          | SOPS dotenv               |
 | `.ini`          | INI             | SOPS INI                  |
 | anything else   | binary          | SOPS JSON binary envelope |
+
+### Choosing a format for other names
+
+Files such as `.env.local`, `.env.production` or `config.json.template` have no extension SOPS recognizes, so they are encrypted whole as binary. To keep their keys readable and let `git-sops run` load them, set the `sops-format` attribute in `.gitattributes`, outside the block git-sops manages:
+
+```gitattributes
+/.env.local       sops-format=dotenv
+.env.*            sops-format=dotenv
+*.json.template   sops-format=json
+```
+
+The values are `json`, `yaml`, `dotenv`, `ini` and `binary`. git-sops warns about any other value and ignores it. Every command reads the attribute from the current `.gitattributes`, including `review` when it reads older commits.
+
+Set the attribute before you protect the file. Ciphertext already committed in one format does not decrypt as another. To change the format of a protected file, run `git-sops unprotect` on it, set the attribute, then protect it again.
 
 ### JSON / appsettings.json
 

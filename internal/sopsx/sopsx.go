@@ -40,20 +40,43 @@ type Types struct {
 	Encrypted string
 }
 
-// TypesFor maps a path to the SOPS input/output formats. Unknown extensions are
-// handled as binary, which SOPS stores in its JSON envelope.
+// Formats lists the values the sops-format attribute accepts.
+var Formats = []string{"json", "yaml", "dotenv", "ini", "binary"}
+
+// FormatOf returns the format a sops-format attribute sets for path, or "" to use the extension.
+// The command sets it once it knows the repository; nil means extensions only.
+var FormatOf func(path string) string
+
+// TypesFor maps a path to the SOPS input/output formats: the sops-format attribute when set,
+// else the extension. Unknown extensions are handled as binary, which SOPS stores in its JSON
+// envelope.
 func TypesFor(path string) Types {
+	format := ""
+	if FormatOf != nil {
+		format = FormatOf(path)
+	}
+	if format == "" {
+		format = ByExtension(path)
+	}
+	if format == "binary" {
+		return Types{"binary", "json"}
+	}
+	return Types{format, format}
+}
+
+// ByExtension returns the format SOPS would pick from the file name alone.
+func ByExtension(path string) string {
 	switch strings.ToLower(filepath.Ext(path)) {
 	case ".json":
-		return Types{"json", "json"}
+		return "json"
 	case ".yaml", ".yml":
-		return Types{"yaml", "yaml"}
+		return "yaml"
 	case ".env":
-		return Types{"dotenv", "dotenv"}
+		return "dotenv"
 	case ".ini":
-		return Types{"ini", "ini"}
+		return "ini"
 	default:
-		return Types{"binary", "json"}
+		return "binary"
 	}
 }
 
