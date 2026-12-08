@@ -3,6 +3,7 @@ package main
 import (
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -56,5 +57,14 @@ Assert-Completion 'gs access age1' $env:GIT_SOPS_TEST_KEY
 				t.Fatalf("PowerShell completion: %s: %v", out, err)
 			}
 		})
+	}
+}
+
+func TestShellCompletionScripts(t *testing.T) {
+	for shell, marker := range map[string]string{"bash": "__start_git-sops", "zsh": "#compdef git-sops", "fish": "complete -c git-sops"} {
+		out, err := exec.Command(binary, "completion", shell).Output()
+		if err != nil || !strings.Contains(string(out), marker) {
+			t.Errorf("completion %s: %v\n%.200s", shell, err, out)
+		}
 	}
 }

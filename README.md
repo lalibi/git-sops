@@ -28,6 +28,16 @@ The installer creates the profile if needed. It appends a loader between `# BEGI
 
 The loader calls the installed executable by its full path and sets `gs` as its alias. Try typing `gs sta` and pressing Tab. Command and flag suggestions come from the installed CLI, and repository-specific suggestions include recipient groups, public keys and protected rules. Running `git-sops completion powershell` without options still prints the full registration script.
 
+### bash, zsh and fish completion
+
+```sh
+echo 'source <(git-sops completion bash)' >> ~/.bashrc
+git-sops completion zsh > "${fpath[1]}/_git-sops"
+git-sops completion fish > ~/.config/fish/completions/git-sops.fish
+```
+
+Open a new shell afterwards. The suggestions include commands, flags, recipient groups, public keys and protected rules.
+
 ## Protect your first file
 
 From a Git repository containing the files you want to protect, run:

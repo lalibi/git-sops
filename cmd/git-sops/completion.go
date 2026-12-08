@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -66,6 +67,23 @@ Register-ArgumentCompleter -Native -CommandName 'gs','git-sops',%[2]s,%[1]s -Scr
 	ps.Flags().StringVar(&profile, "install", "", "add the marked block once to this PowerShell profile (pass $PROFILE)")
 	ps.MarkFlagsMutuallyExclusive("show", "install")
 	cmd.AddCommand(ps)
+	for _, sh := range []struct {
+		name, example string
+		gen           func(*cobra.Command, io.Writer) error
+	}{
+		{"bash", "  echo 'source <(git-sops completion bash)' >> ~/.bashrc",
+			func(c *cobra.Command, w io.Writer) error { return c.Root().GenBashCompletionV2(w, true) }},
+		{"zsh", "  git-sops completion zsh > \"${fpath[1]}/_git-sops\"",
+			func(c *cobra.Command, w io.Writer) error { return c.Root().GenZshCompletion(w) }},
+		{"fish", "  git-sops completion fish > ~/.config/fish/completions/git-sops.fish",
+			func(c *cobra.Command, w io.Writer) error { return c.Root().GenFishCompletion(w, true) }},
+	} {
+		cmd.AddCommand(&cobra.Command{
+			Use: sh.name, Short: "Print " + sh.name + " completion code",
+			Args: cobra.NoArgs, Example: sh.example,
+			RunE: func(c *cobra.Command, _ []string) error { return sh.gen(c, c.OutOrStdout()) },
+		})
+	}
 	return cmd
 }
 
