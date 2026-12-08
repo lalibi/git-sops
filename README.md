@@ -92,6 +92,7 @@ Structured SOPS files expose field names. Paths, commit messages, public recipie
 | Keep your age key encrypted at rest (DPAPI, passphrase, hardware) | [Protecting your age identity](docs/key-protection.md) |
 | Keep protected files encrypted on disk, and unseal them only while you work | [Sealed worktrees](docs/sealed-worktrees.md) |
 | Migrate git-crypt files or rewrite an existing history | [Migration and recovery](docs/migration.md) |
+| Know what stays stable across releases, for scripts and CI | [Compatibility](docs/compatibility.md) |
 
 ## Build and test
 
