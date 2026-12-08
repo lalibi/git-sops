@@ -5,8 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"strings"
-	"time"
 
 	"filippo.io/age"
 
@@ -20,9 +18,7 @@ import (
 const retiredMarker = "# git-sops: retired identities below, kept to decrypt files not yet re-encrypted; 'git-sops key rotate --finish' removes them"
 
 // startAgent is replaced in tests, which must not leave an agent process behind.
-var startAgent = defaultStartAgent
-
-var defaultStartAgent = keyagent.Start
+var startAgent = keyagent.Start
 
 // ErrRotationPending means the key file already holds a retired identity.
 var ErrRotationPending = errors.New("a key rotation is already in progress")
@@ -42,7 +38,7 @@ func RotationState() (*Rotation, error) {
 	var current, retired []string
 	switch s.Kind {
 	case KindNone:
-		return nil, errors.New("no age identity was found; run 'git-sops init' or 'git-sops join'")
+		return nil, errNoIdentity
 	case KindPlugin:
 		return nil, errors.New("a plugin identity (such as a YubiKey) cannot be rotated by git-sops; create a new one with its plugin, then use add-recipient and remove-recipient")
 	case KindPlaintext:
@@ -78,10 +74,8 @@ func RotationState() (*Rotation, error) {
 }
 
 func splitRetired(data []byte) (active, retired []byte) {
-	if i := bytes.Index(data, []byte(retiredMarker)); i >= 0 {
-		return data[:i], data[i+len(retiredMarker):]
-	}
-	return data, nil
+	active, retired, _ = bytes.Cut(data, []byte(retiredMarker))
+	return active, retired
 }
 
 // Rotate generates a new identity, puts it first in the key file and keeps the old one after
@@ -105,8 +99,8 @@ func Rotate() (*Rotation, error) {
 	if err != nil {
 		return nil, err
 	}
-	next := fmt.Appendf(nil, "# created: %s\n# public key: %s\n%s\n\n%s\n%s",
-		time.Now().Format(time.RFC3339), id.Recipient(), id, retiredMarker, content)
+	next := append(identityFile(id), "\n"+retiredMarker+"\n"...)
+	next = append(next, content...)
 	defer clear(next)
 	if err := s.rewrite(next, pass); err != nil {
 		return nil, err
@@ -153,7 +147,7 @@ func unlockForRewrite() (s *Store, content, pass []byte, err error) {
 	if err != nil {
 		return nil, nil, nil, err
 	}
-	pass, err = tty.ReadPassword(fmt.Sprintf("Passphrase for age identity %s: ", s.Path))
+	pass, err = readPassphrase(s.Path)
 	if errors.Is(err, tty.ErrNoTerminal) {
 		return nil, nil, nil, errors.New("rewriting a passphrase-protected identity needs its passphrase; run this in a terminal")
 	} else if err != nil {
@@ -172,14 +166,7 @@ func (s *Store) rewrite(content, pass []byte) error {
 	if !hasIdentity(content) {
 		return errors.New("refusing to write a key file without an age identity")
 	}
-	blob := content
-	var err error
-	switch s.Kind {
-	case KindPassphrase:
-		blob, err = encryptPassphrase(content, pass)
-	case KindDPAPI:
-		blob, err = dpapiProtect(content)
-	}
+	blob, err := wrap(s.Kind, content, pass)
 	if err != nil {
 		return err
 	}
@@ -187,35 +174,17 @@ func (s *Store) rewrite(content, pass []byte) error {
 	if err := os.Remove(tmp); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return err
 	}
-	f, err := openPrivate(tmp, true)
-	if err != nil {
+	if err := writeNew(tmp, blob); err != nil {
 		return err
 	}
-	_, writeErr := f.Write(blob)
-	if err := errors.Join(writeErr, f.Close()); err != nil {
-		return errors.Join(err, os.Remove(tmp))
-	}
-	written, err := os.ReadFile(tmp)
-	back := written
-	if err == nil {
-		switch s.Kind {
-		case KindPassphrase:
-			back, err = decryptPassphrase(written, pass)
-		case KindDPAPI:
-			back, err = dpapiUnprotect(written)
-		}
-	}
-	if err == nil && !bytes.Equal(back, content) {
-		err = errors.New("the rewritten key file did not unlock to the new identity")
-	}
-	if err != nil {
+	if err := verifyStored(tmp, s.Kind, content, pass); err != nil {
 		return errors.Join(fmt.Errorf("verification failed, the key file is unchanged: %w", err), os.Remove(tmp))
 	}
 
 	// Record the recipients before the swap: a sidecar ahead of the key file only names a
 	// recipient that is not usable yet, while the reverse would hide the new one.
 	if s.Kind.Protected() {
-		if err := writeSidecar(content); err != nil {
+		if err := WritePublic(content); err != nil {
 			return errors.Join(err, os.Remove(tmp))
 		}
 	}
@@ -230,26 +199,4 @@ func (s *Store) rewrite(content, pass []byte) error {
 		}
 	}
 	return nil
-}
-
-// writeSidecar records the current and retired public recipients of a protected identity.
-func writeSidecar(content []byte) error {
-	active, old := splitRetired(content)
-	current, err := recipientsOf(active)
-	if err != nil {
-		return err
-	}
-	retired, err := recipientsOf(old)
-	if err != nil {
-		return err
-	}
-	pub, err := PublicFile()
-	if err != nil {
-		return err
-	}
-	text := "# git-sops: public recipients of the protected age identity (not secret)\n" + strings.Join(current, "\n") + "\n"
-	if len(retired) > 0 {
-		text += retiredMarker + "\n" + strings.Join(retired, "\n") + "\n"
-	}
-	return os.WriteFile(pub, []byte(text), 0o644)
 }

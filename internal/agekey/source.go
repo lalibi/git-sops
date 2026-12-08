@@ -3,6 +3,7 @@ package agekey
 import (
 	"fmt"
 	"os"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -65,19 +66,10 @@ func (s *Source) resolve() ([]string, error) {
 	return append(env, "SOPS_AGE_KEY="+string(content)), nil
 }
 
+// withoutVars returns env without the named variables, matched case-insensitively as Windows does.
 func withoutVars(env []string, names ...string) []string {
-	out := env[:0:0]
-	for _, kv := range env {
-		drop := false
-		for _, n := range names {
-			if len(kv) > len(n) && kv[len(n)] == '=' && strings.EqualFold(kv[:len(n)], n) {
-				drop = true
-				break
-			}
-		}
-		if !drop {
-			out = append(out, kv)
-		}
-	}
-	return out
+	return slices.DeleteFunc(slices.Clone(env), func(kv string) bool {
+		name, _, _ := strings.Cut(kv, "=")
+		return slices.ContainsFunc(names, func(n string) bool { return strings.EqualFold(name, n) })
+	})
 }

@@ -7,13 +7,15 @@ import (
 	"time"
 
 	"filippo.io/age"
+
+	"github.com/lalibi/git-sops/internal/keyagent"
 )
 
 func TestRewriteKeepsThePassphrase(t *testing.T) {
 	keyFile, id := isolated(t)
 	var agent []byte
 	startAgent = func(content []byte, _ time.Duration) error { agent = append([]byte{}, content...); return nil }
-	t.Cleanup(func() { startAgent = defaultStartAgent })
+	t.Cleanup(func() { startAgent = keyagent.Start })
 
 	pass := []byte("correct horse battery staple")
 	s, err := Protect(KindPassphrase, pass)

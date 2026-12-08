@@ -128,7 +128,7 @@ func detect(path string, data []byte) Kind {
 		return KindPassphrase
 	}
 	plugin := false
-	for _, line := range strings.Split(string(data), "\n") {
+	for line := range strings.SplitSeq(string(data), "\n") {
 		line = strings.TrimSpace(line)
 		if strings.HasPrefix(line, secretPrefix) {
 			return KindPlaintext
@@ -177,7 +177,7 @@ func recipientsOf(content []byte) ([]string, error) {
 // (age plugins) comments, and bare age1 lines in a recipients file.
 func commentRecipients(data []byte) []string {
 	var keys []string
-	for _, line := range strings.Split(string(data), "\n") {
+	for line := range strings.SplitSeq(string(data), "\n") {
 		line = strings.TrimSpace(line)
 		if m := recipientInComment.FindStringSubmatch(line); m != nil {
 			keys = append(keys, m[1])
@@ -264,7 +264,10 @@ func LocalRecipients() ([]string, error) {
 	return append(keys, env...), nil
 }
 
-// errExists refuses to create a second identity next to a protected one.
+// errNoIdentity means there is no identity to use or change.
+var errNoIdentity = errors.New("no age identity was found; run 'git-sops init' or 'git-sops join'")
+
+// errIfProtected refuses to create a second identity next to a protected one.
 func errIfProtected() error {
 	s, err := Locate()
 	if err != nil {
@@ -294,20 +297,29 @@ func Generate() (*Identity, error) {
 	if err != nil {
 		return nil, err
 	}
-
-	f, err := openPrivate(path, true)
-	if err != nil {
+	if err := writeNew(path, identityFile(id)); err != nil {
 		return nil, err
 	}
-
-	content := fmt.Sprintf("# created: %s\n# public key: %s\n%s\n",
-		time.Now().Format(time.RFC3339), id.Recipient(), id)
-	_, writeErr := f.WriteString(content)
-	if err := errors.Join(writeErr, f.Close()); err != nil {
-		return nil, errors.Join(err, os.Remove(path))
-	}
-
 	return &Identity{KeyFile: path, Recipient: id.Recipient().String(), Kind: KindPlaintext}, nil
+}
+
+// identityFile is a key file holding id, in the format age-keygen writes.
+func identityFile(id *age.X25519Identity) []byte {
+	return fmt.Appendf(nil, "# created: %s\n# public key: %s\n%s\n", time.Now().Format(time.RFC3339), id.Recipient(), id)
+}
+
+// writeNew creates path, readable by the current user only, and writes data to it. A failed
+// write leaves no file behind.
+func writeNew(path string, data []byte) error {
+	f, err := openPrivate(path, true)
+	if err != nil {
+		return err
+	}
+	_, err = f.Write(data)
+	if err := errors.Join(err, f.Close()); err != nil {
+		return errors.Join(err, os.Remove(path))
+	}
+	return nil
 }
 
 // Import appends the secret keys from source to the key file, skipping ones already present.

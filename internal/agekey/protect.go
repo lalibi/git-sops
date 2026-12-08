@@ -25,7 +25,7 @@ var ErrLocked = errors.New("the age identity is passphrase-protected and locked;
 func (s *Store) Secret(prompt bool) (content []byte, prompted bool, err error) {
 	switch s.Kind {
 	case KindNone:
-		return nil, false, errors.New("no age identity was found; run 'git-sops init' or 'git-sops join'")
+		return nil, false, errNoIdentity
 	case KindPlaintext, KindPlugin:
 		content, err = os.ReadFile(s.Path)
 		return content, false, err
@@ -51,7 +51,7 @@ func (s *Store) Secret(prompt bool) (content []byte, prompted bool, err error) {
 	if err != nil {
 		return nil, false, err
 	}
-	pass, err := tty.ReadPassword(fmt.Sprintf("Passphrase for age identity %s: ", s.Path))
+	pass, err := readPassphrase(s.Path)
 	if errors.Is(err, tty.ErrNoTerminal) {
 		return nil, false, ErrLocked
 	}
@@ -61,6 +61,10 @@ func (s *Store) Secret(prompt bool) (content []byte, prompted bool, err error) {
 	defer clear(pass)
 	content, err = decryptPassphrase(data, pass)
 	return content, err == nil, err
+}
+
+func readPassphrase(path string) ([]byte, error) {
+	return tty.ReadPassword(fmt.Sprintf("Passphrase for age identity %s: ", path))
 }
 
 // matches rejects an agent that holds a different identity than the recorded public recipients.
@@ -122,25 +126,73 @@ func encryptPassphrase(content, pass []byte) ([]byte, error) {
 	return buf.Bytes(), nil
 }
 
+// wrap turns an identity file into its stored form for kind; unwrap reverses it. Other kinds
+// are stored as they are.
+func wrap(kind Kind, content, pass []byte) ([]byte, error) {
+	switch kind {
+	case KindPassphrase:
+		return encryptPassphrase(content, pass)
+	case KindDPAPI:
+		return dpapiProtect(content)
+	}
+	return content, nil
+}
+
+func unwrap(kind Kind, stored, pass []byte) ([]byte, error) {
+	switch kind {
+	case KindPassphrase:
+		return decryptPassphrase(stored, pass)
+	case KindDPAPI:
+		return dpapiUnprotect(stored)
+	}
+	return stored, nil
+}
+
+// verifyStored checks that the file written at path unlocks to content.
+func verifyStored(path string, kind Kind, content, pass []byte) error {
+	stored, err := os.ReadFile(path)
+	if err != nil {
+		return err
+	}
+	back, err := unwrap(kind, stored, pass)
+	if err != nil {
+		return err
+	}
+	defer clear(back)
+	if !bytes.Equal(back, content) {
+		return errors.New("the written file does not unlock to the same identity")
+	}
+	return nil
+}
+
 func hasIdentity(content []byte) bool {
 	keys, err := recipientsOf(content)
 	return err == nil && len(keys) > 0
 }
 
-// WritePublic records the public recipients of a protected identity in the sidecar file.
+// WritePublic records the public recipients of a protected identity in the sidecar file: the
+// current ones, then those a rotation retired.
 func WritePublic(content []byte) error {
-	keys, err := recipientsOf(content)
+	active, old := splitRetired(content)
+	current, err := recipientsOf(active)
 	if err != nil {
 		return err
 	}
-	if len(keys) == 0 {
+	if len(current) == 0 {
 		return errors.New("the identity contains no native age key")
+	}
+	retired, err := recipientsOf(old)
+	if err != nil {
+		return err
 	}
 	pub, err := PublicFile()
 	if err != nil {
 		return err
 	}
-	text := "# git-sops: public recipients of the protected age identity (not secret)\n" + strings.Join(keys, "\n") + "\n"
+	text := "# git-sops: public recipients of the protected age identity (not secret)\n" + strings.Join(current, "\n") + "\n"
+	if len(retired) > 0 {
+		text += retiredMarker + "\n" + strings.Join(retired, "\n") + "\n"
+	}
 	return os.WriteFile(pub, []byte(text), 0o644)
 }
 
@@ -169,50 +221,23 @@ func Protect(kind Kind, passphrase []byte) (*Store, error) {
 		return nil, fmt.Errorf("no valid %s identity was found in %s", secretPrefix, s.Path)
 	}
 
-	var blob []byte
-	var ext string
-	switch kind {
-	case KindPassphrase:
-		ext = PassphraseExt
-		blob, err = encryptPassphrase(content, passphrase)
-	case KindDPAPI:
-		ext = DPAPIExt
-		blob, err = dpapiProtect(content)
-	default:
+	ext := map[Kind]string{KindPassphrase: PassphraseExt, KindDPAPI: DPAPIExt}[kind]
+	if ext == "" {
 		return nil, fmt.Errorf("unsupported protection %q", kind)
 	}
+	target := s.Path + ext
+	blob, err := wrap(kind, content, passphrase)
 	if err != nil {
 		return nil, err
 	}
-
-	target := s.Path + ext
-	f, err := openPrivate(target, true)
-	if err != nil {
+	if err := writeNew(target, blob); err != nil {
 		if errors.Is(err, os.ErrExist) {
 			return nil, fmt.Errorf("%s already exists; remove it or run 'git-sops key unseal' first", target)
 		}
 		return nil, err
 	}
-	_, writeErr := f.Write(blob)
-	if err := errors.Join(writeErr, f.Close()); err != nil {
-		return nil, errors.Join(err, os.Remove(target))
-	}
-
 	// Never let the caller delete the plaintext unless the protected copy really unlocks.
-	written, err := os.ReadFile(target)
-	if err == nil {
-		var back []byte
-		if kind == KindPassphrase {
-			back, err = decryptPassphrase(written, passphrase)
-		} else {
-			back, err = dpapiUnprotect(written)
-		}
-		if err == nil && !bytes.Equal(back, content) {
-			err = errors.New("the protected copy did not unlock to the original identity")
-		}
-		clear(back)
-	}
-	if err != nil {
+	if err := verifyStored(target, kind, content, passphrase); err != nil {
 		return nil, errors.Join(fmt.Errorf("verification failed: %w", err), os.Remove(target))
 	}
 	if err := WritePublic(content); err != nil {
@@ -256,7 +281,15 @@ func RemovePlaintext(prompt bool) error {
 	if protected == nil {
 		return errors.New("refusing to remove the only copy of the identity; run 'git-sops key seal' first")
 	}
-	plain, err := os.ReadFile(base)
+	if err := sameIdentity(base, protected, prompt); err != nil {
+		return err
+	}
+	return os.Remove(base)
+}
+
+// sameIdentity checks that the protected copy unlocks to exactly the plaintext key file at path.
+func sameIdentity(path string, protected *Store, prompt bool) error {
+	plain, err := os.ReadFile(path)
 	if err != nil {
 		return err
 	}
@@ -267,9 +300,9 @@ func RemovePlaintext(prompt bool) error {
 	}
 	defer clear(copied)
 	if !bytes.Equal(plain, copied) {
-		return fmt.Errorf("%s does not contain the same identity as %s; nothing was removed", protected.Path, base)
+		return fmt.Errorf("%s holds a different identity than %s; nothing was removed", protected.Path, path)
 	}
-	return os.Remove(base)
+	return nil
 }
 
 // Unprotect restores the plaintext key file from the protected identity and removes the protected copy.
@@ -287,18 +320,8 @@ func Unprotect(prompt bool) error {
 		if protected == nil {
 			return fmt.Errorf("the age identity at %s is not protected", s.Path)
 		}
-		plain, err := os.ReadFile(s.Path)
-		if err != nil {
+		if err := sameIdentity(s.Path, protected, prompt); err != nil {
 			return err
-		}
-		defer clear(plain)
-		copied, _, err := protected.Secret(prompt)
-		if err != nil {
-			return fmt.Errorf("could not unlock %s to compare it with the plaintext key: %w", protected.Path, err)
-		}
-		defer clear(copied)
-		if !bytes.Equal(plain, copied) {
-			return fmt.Errorf("%s holds a different identity than %s; nothing was removed", protected.Path, s.Path)
 		}
 		return os.Remove(protected.Path)
 	}
@@ -317,13 +340,8 @@ func Unprotect(prompt bool) error {
 		return err
 	}
 	defer clear(content)
-	f, err := openPrivate(base, true)
-	if err != nil {
+	if err := writeNew(base, content); err != nil {
 		return err
-	}
-	_, writeErr := f.Write(content)
-	if err := errors.Join(writeErr, f.Close()); err != nil {
-		return errors.Join(err, os.Remove(base))
 	}
 	return os.Remove(s.Path)
 }
