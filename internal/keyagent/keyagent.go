@@ -110,9 +110,7 @@ func Serve(identity []byte, ttl time.Duration, ready func()) error {
 		if err != nil {
 			break
 		}
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			defer conn.Close()
 			conn.SetDeadline(time.Now().Add(5 * time.Second))
 			var req request
@@ -137,7 +135,7 @@ func Serve(identity []byte, ttl time.Duration, ready func()) error {
 			if req.Op == "lock" {
 				stop()
 			}
-		}()
+		})
 	}
 	wg.Wait()
 	return nil

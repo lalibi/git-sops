@@ -217,7 +217,7 @@ func (c *Client) Version() (string, error) {
 	if err != nil {
 		return "", err
 	}
-	first := strings.SplitN(strings.TrimSpace(string(out)), "\n", 2)[0]
+	first, _, _ := strings.Cut(strings.TrimSpace(string(out)), "\n")
 	return strings.TrimSuffix(first, " (latest)"), nil
 }
 
@@ -271,5 +271,5 @@ func Find() (string, error) {
 		}
 	}
 
-	return "", fmt.Errorf("sops was not found; run 'git-sops install-sops' or install it with your package manager")
+	return "", errors.New("sops was not found; run 'git-sops install-sops' or install it with your package manager")
 }

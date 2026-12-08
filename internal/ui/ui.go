@@ -88,40 +88,34 @@ func emit(w io.Writer, line string) {
 	}
 }
 
-func Infof(format string, args ...any) {
-	msg := fmt.Sprintf(format, args...)
-	if !fancy() {
-		emit(stdout, "[INFO] "+msg)
+// status prints msg after a colored glyph on a terminal, or after a plain tag otherwise.
+func status(toStderr bool, tag, color, glyph, msg string) {
+	w, r, tty := stdout, outRenderer, fancy()
+	if toStderr {
+		w, r, tty = os.Stderr, errRenderer, errTTY
+	}
+	if !tty {
+		emit(w, tag+" "+msg)
 		return
 	}
-	emit(stdout, paint(outRenderer, colorCyan, glyphSet().info)+" "+msg)
+	emit(w, paint(r, color, glyph)+" "+msg)
+}
+
+func Infof(format string, args ...any) {
+	status(false, "[INFO]", colorCyan, glyphSet().info, fmt.Sprintf(format, args...))
 }
 
 func Okf(format string, args ...any) {
-	msg := fmt.Sprintf(format, args...)
-	if !fancy() {
-		emit(stdout, "[ OK ] "+msg)
-		return
-	}
-	emit(stdout, paint(outRenderer, colorGreen, glyphSet().ok)+" "+msg)
+	status(false, "[ OK ]", colorGreen, glyphSet().ok, fmt.Sprintf(format, args...))
 }
 
 func Warnf(format string, args ...any) {
-	msg := fmt.Sprintf(format, args...)
-	if !errTTY {
-		emit(os.Stderr, "[WARN] "+msg)
-		return
-	}
-	emit(os.Stderr, paint(errRenderer, colorYellow, glyphSet().warn)+" "+msg)
+	status(true, "[WARN]", colorYellow, glyphSet().warn, fmt.Sprintf(format, args...))
 }
 
-// Fail prints an error to stderr; non-terminal output keeps the "git-sops: " prefix tools expect.
+// Fail prints an error to stderr; non-terminal output keeps the "git-sops:" prefix tools expect.
 func Fail(err error) {
-	if !errTTY {
-		emit(os.Stderr, "git-sops: "+err.Error())
-		return
-	}
-	emit(os.Stderr, paint(errRenderer, colorRed, glyphSet().fail)+" "+err.Error())
+	status(true, "git-sops:", colorRed, glyphSet().fail, err.Error())
 }
 
 func Printf(format string, args ...any) {

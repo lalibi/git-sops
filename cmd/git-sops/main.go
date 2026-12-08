@@ -23,9 +23,9 @@ func main() {
 		return
 	}
 
-	var exitErr *setup.ExitCodeError
+	exitErr, exitCode := errors.AsType[*setup.ExitCodeError](err)
 	switch {
-	case errors.As(err, &exitErr):
+	case exitCode:
 		if exitErr.Message != "" {
 			fmt.Fprintln(os.Stderr, exitErr.Message)
 		}
@@ -144,8 +144,7 @@ func newPathCommand(base *setup.Options, remove bool) *cobra.Command {
 	if remove {
 		cmd.ValidArgsFunction = completeProtectedRules
 		cmd.RegisterFlagCompletionFunc("protect", completeProtectedRules)
-	}
-	if !remove {
+	} else {
 		cmd.Flags().StringVar(&base.Group, "group", "", "assign these paths to a named recipient group")
 		cmd.RegisterFlagCompletionFunc("group", completeGroups)
 		cmd.Flags().BoolVar(&base.DryRun, "dry-run", false, "preview the paths affected by the assignment")

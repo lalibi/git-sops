@@ -48,11 +48,8 @@ var statusNames = map[ui.Status]string{ui.StatusOK: "ok", ui.StatusWarn: "warn",
 
 func (r *report) row(status ui.Status, label, value string, details ...string) {
 	r.results = append(r.results, Result{r.section, statusNames[status], label, value, details})
-	if status == ui.StatusFail {
-		r.failed = true
-	} else if status == ui.StatusWarn {
-		r.warned = true
-	}
+	r.failed = r.failed || status == ui.StatusFail
+	r.warned = r.warned || status == ui.StatusWarn
 	ui.Row(status, label, value, details...)
 }
 
@@ -101,7 +98,6 @@ func environment(r *report) (*gitx.Git, string) {
 	g, err := gitx.New("")
 	if err != nil {
 		r.row(ui.StatusFail, "Git", "not found", "Install Git "+gitx.FormatVersion(gitx.MinimumVersion)+" or newer.")
-		g = nil
 	} else if v, err := g.Version(); err != nil {
 		r.row(ui.StatusFail, "Git", err.Error())
 	} else if !gitx.VersionAtLeast(v, gitx.MinimumVersion) {
@@ -138,6 +134,10 @@ func identity(r *report, id *agekey.Identity) {
 	case agekey.KindPlaintext:
 		r.row(ui.StatusInfo, "Key protection", "none: the private key is a plaintext file",
 			"Run `git-sops key seal` to encrypt it at rest.")
+		if protected, err := agekey.ProtectedCopy(); err == nil && protected != nil {
+			r.row(ui.StatusWarn, "Key protection", "a protected copy exists but the plaintext key file is still used", protected.Path,
+				"Back up the key, then run `git-sops key seal --delete-plaintext`.")
+		}
 	case agekey.KindPlugin:
 		r.row(ui.StatusOK, "Key protection", "age plugin (hardware or external key)")
 	case agekey.KindDPAPI:
@@ -149,12 +149,6 @@ func identity(r *report, id *agekey.Identity) {
 		} else {
 			r.row(ui.StatusInfo, "Key protection", "passphrase, locked",
 				"Decryption asks for the passphrase in a terminal, or run `git-sops key unlock` first (needed for IDEs).")
-		}
-	}
-	if id.Kind == agekey.KindPlaintext {
-		if protected, err := agekey.ProtectedCopy(); err == nil && protected != nil {
-			r.row(ui.StatusWarn, "Key protection", "a protected copy exists but the plaintext key file is still used", protected.Path,
-				"Back up the key, then run `git-sops key seal --delete-plaintext`.")
 		}
 	}
 }
@@ -271,13 +265,10 @@ func hookConfig(r *report, g *gitx.Git) {
 }
 
 func authorized(r *report, id *agekey.Identity, managed *config.Managed) {
-	for _, rec := range managed.Recipients {
-		if rec == id.Recipient {
-			r.row(ui.StatusOK, "Access", "this machine's key is a recipient")
-			return
-		}
+	if slices.Contains(managed.Recipients, id.Recipient) {
+		r.row(ui.StatusOK, "Access", "this machine's key is a recipient")
+		return
 	}
-
 	r.row(ui.StatusWarn, "Access", "this machine's key is not a recipient",
 		"Send your recipient to a maintainer, who runs `git-sops add-recipient "+id.Recipient+"`.")
 }

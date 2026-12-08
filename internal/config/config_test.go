@@ -8,6 +8,11 @@ import (
 	"testing"
 )
 
+// writeShared writes a policy with one shared recipient list, as init does.
+func writeShared(root string, specs []Spec, recipients []string, force bool, warnf func(string, ...any)) error {
+	return WriteManagedConfig(root, specs, &Managed{Recipients: recipients}, force, warnf)
+}
+
 func TestMigrateRecipientNameComment(t *testing.T) {
 	root := t.TempDir()
 	path := filepath.Join(root, ".sops.yaml")
@@ -17,7 +22,7 @@ func TestMigrateRecipientNameComment(t *testing.T) {
 	if err := os.WriteFile(path, []byte(legacy), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if err := WriteSopsConfig(root, nil, []string{key}, false, t.Logf); err != nil {
+	if err := writeShared(root, nil, []string{key}, false, t.Logf); err != nil {
 		t.Fatal(err)
 	}
 	data, err := os.ReadFile(path)
@@ -64,7 +69,7 @@ func TestQuotedPathsRoundTripManagedPolicy(t *testing.T) {
 	if specs[0].AttributePattern != `"/private folder/**"` {
 		t.Fatalf("attributes pattern = %q", specs[0].AttributePattern)
 	}
-	if err := WriteSopsConfig(root, specs, []string{"age1aaa"}, false, func(string, ...any) {}); err != nil {
+	if err := writeShared(root, specs, []string{"age1aaa"}, false, func(string, ...any) {}); err != nil {
 		t.Fatal(err)
 	}
 	b, err := os.ReadFile(filepath.Join(root, ".sops.yaml"))
@@ -233,7 +238,7 @@ func TestSopsConfigRoundTrip(t *testing.T) {
 
 	specs, _ := BuildSpecs(root, []string{"secrets", "appsettings.json"})
 	recipients := []string{"age1bbb", "age1aaa", "age1aaa", "not-a-recipient"}
-	if err := WriteSopsConfig(root, specs, recipients, false, func(string, ...any) {}); err != nil {
+	if err := writeShared(root, specs, recipients, false, func(string, ...any) {}); err != nil {
 		t.Fatal(err)
 	}
 
@@ -261,7 +266,7 @@ func TestSopsConfigRoundTrip(t *testing.T) {
 	}
 }
 
-func TestWriteSopsConfigRefusesHandWrittenFile(t *testing.T) {
+func TestWriteManagedConfigRefusesHandWrittenFile(t *testing.T) {
 	root := t.TempDir()
 	if err := os.WriteFile(filepath.Join(root, ".sops.yaml"), []byte("creation_rules: []\n"), 0o644); err != nil {
 		t.Fatal(err)
@@ -270,10 +275,10 @@ func TestWriteSopsConfigRefusesHandWrittenFile(t *testing.T) {
 	specs, _ := BuildSpecs(root, []string{"secrets/"})
 	warn := func(string, ...any) {}
 
-	if err := WriteSopsConfig(root, specs, []string{"age1aaa"}, false, warn); err == nil {
+	if err := writeShared(root, specs, []string{"age1aaa"}, false, warn); err == nil {
 		t.Fatal("expected a refusal without force")
 	}
-	if err := WriteSopsConfig(root, specs, []string{"age1aaa"}, true, warn); err != nil {
+	if err := writeShared(root, specs, []string{"age1aaa"}, true, warn); err != nil {
 		t.Fatalf("force should succeed: %v", err)
 	}
 

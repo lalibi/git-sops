@@ -120,7 +120,7 @@ func TestGroupedPolicyRejectsAmbiguousOrIncompleteRules(t *testing.T) {
 			t.Fatalf("accepted invalid grouped policy: %s", invalid)
 		}
 	}
-	if err := WriteSopsConfig(root, specs, keys, true, t.Logf); err == nil {
+	if err := writeShared(root, specs, keys, true, t.Logf); err == nil {
 		t.Fatal("grouped access was flattened")
 	}
 }

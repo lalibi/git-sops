@@ -127,13 +127,6 @@ func Spin(title string) *Spinner {
 	return s
 }
 
-func (s *Spinner) SetTitle(title string) {
-	mu.Lock()
-	s.title = title
-	drawLocked()
-	mu.Unlock()
-}
-
 func (s *Spinner) end() {
 	if s.live {
 		close(s.stop)
@@ -151,12 +144,7 @@ func (s *Spinner) Done(format string, args ...any) {
 // Fail replaces the spinner with an error line on stdout so it stays next to the step that failed.
 func (s *Spinner) Fail(format string, args ...any) {
 	s.end()
-	msg := fmt.Sprintf(format, args...)
-	if !fancy() {
-		emit(stdout, "[FAIL] "+msg)
-		return
-	}
-	emit(stdout, paint(outRenderer, colorRed, glyphSet().fail)+" "+msg)
+	status(false, "[FAIL]", colorRed, glyphSet().fail, fmt.Sprintf(format, args...))
 }
 
 // Task runs fn under a spinner titled title and reports the outcome.
@@ -206,10 +194,7 @@ func (p *Progress) render() string {
 
 	ratio := 0.0
 	if p.total > 0 {
-		ratio = float64(p.done) / float64(p.total)
-	}
-	if ratio > 1 {
-		ratio = 1
+		ratio = min(float64(p.done)/float64(p.total), 1)
 	}
 	filled := int(ratio * barWidth)
 
@@ -242,11 +227,11 @@ func (p *Progress) Set(done int64, detail string) {
 		return
 	}
 
-	if now := time.Now(); done < p.total && now.Sub(p.lastRun) < 50*time.Millisecond {
+	now := time.Now()
+	if done < p.total && now.Sub(p.lastRun) < 50*time.Millisecond {
 		return
-	} else {
-		p.lastRun = now
 	}
+	p.lastRun = now
 
 	mu.Lock()
 	drawLocked()
@@ -260,10 +245,7 @@ func (p *Progress) Write(b []byte) (int, error) {
 }
 
 func (p *Progress) Finish(format string, args ...any) {
-	if p.live {
-		stopLive()
-		p.live = false
-	}
+	p.Abort()
 	Okf(format, args...)
 }
 

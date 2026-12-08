@@ -18,8 +18,8 @@ func coveredByAttributes(lines []string, spec Spec) bool {
 	if target == "" {
 		return false
 	}
-	for i := len(lines) - 1; i >= 0; i-- {
-		line := strings.TrimLeft(lines[i], " \t")
+	for _, line := range slices.Backward(lines) {
+		line = strings.TrimLeft(line, " \t")
 		if line == "" || line[0] == '#' {
 			continue
 		}

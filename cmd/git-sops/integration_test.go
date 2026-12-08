@@ -111,8 +111,7 @@ func (s *sandbox) run(dir, exe string, args ...string) result {
 
 	err := cmd.Run()
 	code := 0
-	var exitErr *exec.ExitError
-	if errors.As(err, &exitErr) {
+	if exitErr, ok := errors.AsType[*exec.ExitError](err); ok {
 		code = exitErr.ExitCode()
 	} else if err != nil {
 		s.t.Fatalf("%s %v: %v", exe, args, err)

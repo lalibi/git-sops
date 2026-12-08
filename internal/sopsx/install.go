@@ -45,8 +45,6 @@ func assetName(version string) (string, error) {
 	}
 }
 
-type asset = ghrelease.Asset
-
 // Install downloads the sops release into InstallDir and returns the executable path.
 // It requires a SHA-256 from the release API or the upstream checksum manifest.
 func Install(version string) (string, error) {
@@ -72,7 +70,7 @@ func Install(version string) (string, error) {
 		return "", err
 	}
 
-	var binary, manifest asset
+	var binary, manifest ghrelease.Asset
 	for _, a := range rel.Assets {
 		switch a.Name {
 		case name:
@@ -94,7 +92,7 @@ func Install(version string) (string, error) {
 	return installAsset(client, dir, binary, want)
 }
 
-func expectedDigest(client *http.Client, version string, binary, manifest asset) ([]byte, error) {
+func expectedDigest(client *http.Client, version string, binary, manifest ghrelease.Asset) ([]byte, error) {
 	raw, ok := strings.CutPrefix(binary.Digest, "sha256:")
 	if version == DefaultVersion || binary.Digest == "" {
 		if manifest.URL == "" {
@@ -134,7 +132,7 @@ func expectedDigest(client *http.Client, version string, binary, manifest asset)
 	return sum, nil
 }
 
-func installAsset(client *http.Client, dir string, binary asset, want []byte) (string, error) {
+func installAsset(client *http.Client, dir string, binary ghrelease.Asset, want []byte) (string, error) {
 	// Write beside the destination so the final rename stays on one volume.
 	tmp, err := os.CreateTemp(dir, "sops-download-*")
 	if err != nil {

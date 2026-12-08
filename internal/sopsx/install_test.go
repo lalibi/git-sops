@@ -9,6 +9,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/lalibi/git-sops/internal/ghrelease"
 )
 
 func TestInstallRequiresVerifiedBytesBeforeReplacing(t *testing.T) {
@@ -22,11 +24,11 @@ func TestInstallRequiresVerifiedBytesBeforeReplacing(t *testing.T) {
 		io.WriteString(w, data)
 	}))
 	defer server.Close()
-	a := asset{Name: "test-asset", URL: server.URL, Size: int64(len(data))}
-	if _, err := expectedDigest(server.Client(), "3.9.0", a, asset{}); err == nil {
+	a := ghrelease.Asset{Name: "test-asset", URL: server.URL, Size: int64(len(data))}
+	if _, err := expectedDigest(server.Client(), "3.9.0", a, ghrelease.Asset{}); err == nil {
 		t.Fatal("missing digest was accepted")
 	}
-	manifest := asset{URL: server.URL + "/checksums"}
+	manifest := ghrelease.Asset{URL: server.URL + "/checksums"}
 	if _, err := expectedDigest(server.Client(), DefaultVersion, a, manifest); err == nil {
 		t.Fatal("default release accepted a different checksum manifest")
 	}

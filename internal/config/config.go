@@ -10,7 +10,6 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
-	"sort"
 	"strconv"
 	"strings"
 	"unicode"
@@ -119,7 +118,7 @@ func BuildSpecs(root string, paths []string) ([]Spec, error) {
 		if err != nil {
 			return nil, err
 		}
-		for _, part := range strings.Split(rel, "/") {
+		for part := range strings.SplitSeq(rel, "/") {
 			if strings.EqualFold(part, ".git") {
 				return nil, fmt.Errorf("cannot protect Git metadata: %q", raw)
 			}
@@ -247,7 +246,7 @@ func RenderAttributes(data []byte, specs []Spec, migrateGitCrypt bool) ([]byte, 
 
 	// Every managed line sets the same attributes. Keep the generated block
 	// stable when init reads the specs back in YAML order.
-	sort.Strings(rules)
+	slices.Sort(rules)
 	out := append([]string(nil), before...)
 	// Retain the insertion point when later rules have higher precedence.
 	if len(rules) > 0 || (end >= 0 && end+1 < len(lines)) {
@@ -351,11 +350,8 @@ func ParseManaged(data []byte) (*Managed, error) {
 	return m, nil
 }
 
-// WriteSopsConfig writes the managed .sops.yaml. A hand-written file is only replaced with force, after a backup.
-func WriteSopsConfig(root string, specs []Spec, recipients []string, force bool, warnf func(string, ...any)) error {
-	return WriteManagedConfig(root, specs, &Managed{Recipients: recipients}, force, warnf)
-}
-
+// WriteManagedConfig writes the managed .sops.yaml. A hand-written file is only replaced with
+// force, after a backup.
 func WriteManagedConfig(root string, specs []Spec, m *Managed, force bool, warnf func(string, ...any)) error {
 	path := filepath.Join(root, ".sops.yaml")
 	names := m.RecipientNames
@@ -461,6 +457,6 @@ func UniqueRecipients(in []string) []string {
 			out = append(out, r)
 		}
 	}
-	sort.Strings(out)
+	slices.Sort(out)
 	return out
 }
