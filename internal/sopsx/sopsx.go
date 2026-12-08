@@ -3,6 +3,7 @@ package sopsx
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -11,6 +12,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"time"
 )
 
 type Client struct {
@@ -71,17 +73,49 @@ func (c *Client) runWithKey(stdin []byte, args ...string) ([]byte, error) {
 	return c.runEnv(env, stdin, args...)
 }
 
+// TimeoutEnv overrides DefaultTimeout with a Go duration such as 30s or 10m ("0" disables it).
+const TimeoutEnv = "GIT_SOPS_TIMEOUT"
+
+// DefaultTimeout bounds one SOPS run. It leaves time for a hardware key's touch or PIN, but keeps
+// a hung SOPS from freezing Git, and the IDE driving it, without a word.
+const DefaultTimeout = 5 * time.Minute
+
+func timeout() time.Duration {
+	if v := os.Getenv(TimeoutEnv); v != "" {
+		if v == "0" {
+			return 0
+		}
+		if d, err := time.ParseDuration(v); err == nil && d > 0 {
+			return d
+		}
+	}
+	return DefaultTimeout
+}
+
 func (c *Client) runEnv(env []string, stdin []byte, args ...string) ([]byte, error) {
-	cmd := exec.Command(c.Exe, args...)
+	ctx := context.Background()
+	limit := timeout()
+	if limit > 0 {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, limit)
+		defer cancel()
+	}
+	cmd := exec.CommandContext(ctx, c.Exe, args...)
 	cmd.Dir = c.Dir
 	cmd.Stdin = bytes.NewReader(stdin)
 	cmd.Env = env
+	// A plugin started by SOPS can keep the output pipes open after SOPS is killed.
+	cmd.WaitDelay = 5 * time.Second
 
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
 
 	if err := cmd.Run(); err != nil {
+		if ctx.Err() == context.DeadlineExceeded {
+			return nil, fmt.Errorf("sops %s did not finish within %s and was stopped (waiting for a hardware key or a prompt?); set %s to allow longer",
+				args[0], limit, TimeoutEnv)
+		}
 		msg := strings.TrimSpace(stderr.String())
 		if msg == "" {
 			msg = err.Error()

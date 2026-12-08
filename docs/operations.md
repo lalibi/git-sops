@@ -374,3 +374,7 @@ git -C 'C:\path\to\affected-repo' config --local --get filter.sops.clean
 ```
 
 The configured command should start with the quoted absolute executable path, rather than bare `git-sops`. `join` repairs these local commands without rewriting history.
+
+### Git waits on SOPS, then reports that it was stopped
+
+Each SOPS run is stopped after 5 minutes, so a SOPS waiting for a hardware key or a prompt nobody can see does not freeze Git or your IDE. Set `GIT_SOPS_TIMEOUT` to a Go duration such as `15m` to allow longer, or to `0` to turn the limit off.
