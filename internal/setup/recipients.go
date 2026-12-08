@@ -13,6 +13,7 @@ import (
 	"github.com/lalibi/git-sops/internal/agekey"
 	"github.com/lalibi/git-sops/internal/config"
 	"github.com/lalibi/git-sops/internal/filter"
+	"github.com/lalibi/git-sops/internal/gitx"
 	"github.com/lalibi/git-sops/internal/ui"
 	"github.com/lalibi/git-sops/internal/worktree"
 )
@@ -78,8 +79,19 @@ func RemoveRecipient(o Options) error {
 	if err := validateRecipients(o.Recipients); err != nil {
 		return err
 	}
-	_, err := changeRecipients(o, "remove-recipient", func(current []string) ([]string, error) {
+	// The checklist reads the ciphertext the removed recipients received, before re-encryption.
+	g, err := gitx.New("")
+	if err != nil {
+		return err
+	}
+	if g.Dir, err = gitx.ToplevelOf(g.Exe, o.RepoPath); err != nil {
+		return err
+	}
+	before, _ := g.Output("rev-parse", "--verify", "--quiet", "HEAD")
+	removed := o.Recipients
+	_, err = changeRecipients(o, "remove-recipient", func(current []string) ([]string, error) {
 		toRemove := o.Recipients
+		defer func() { removed = toRemove }()
 		if len(toRemove) == 0 {
 			if !ui.Interactive() {
 				return nil, errors.New("remove-recipient requires at least one age public recipient (age1...)")
@@ -127,10 +139,19 @@ func RemoveRecipient(o Options) error {
 		return err
 	}
 
-	ui.Box("Recipients updated",
-		reviewChanges(o),
-		"Old commits still hold ciphertext the removed recipient can decrypt.",
-		"Rotate the real credentials they may have seen.")
+	ui.Box("Recipients updated", reviewChanges(o))
+	if before == "" {
+		return nil
+	}
+	paths, err := g.TrackedFilterPaths(func(driver string) bool { return driver == "sops" })
+	if err != nil {
+		return err
+	}
+	exposed, err := exposedTo(g, before, paths, removed)
+	if err != nil {
+		return err
+	}
+	printRotationChecklist(exposed)
 	return nil
 }
 

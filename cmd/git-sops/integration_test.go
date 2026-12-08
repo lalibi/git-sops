@@ -489,7 +489,12 @@ func TestRemoveRecipientRevokesAccess(t *testing.T) {
 	s.mustGitSops(repo, "add-recipient", bobRecipient)
 	s.git(repo, "commit", "-m", "add bob")
 
-	s.mustGitSops(repo, "remove-recipient", bobRecipient)
+	out := s.mustGitSops(repo, "remove-recipient", bobRecipient)
+	for _, want := range []string{"Rotate the credentials", "secrets/db.json", "password", "secrets/token.txt", "the whole file"} {
+		if !strings.Contains(out, want) {
+			t.Fatalf("remove-recipient must list what bob could read (missing %q):\n%s", want, out)
+		}
+	}
 	s.git(repo, "commit", "-m", "remove bob")
 
 	if got := read(t, filepath.Join(repo, "secrets", "db.json")); got != jsonSecret {

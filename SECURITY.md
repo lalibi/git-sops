@@ -7,7 +7,7 @@ git-sops uses Git filters to call the SOPS executable. SOPS encrypts the content
 - Filenames, directory layout, commit metadata, public age recipients and policy changes are visible to anyone who can read the repository.
 - In structured files, field names are visible. SOPS also supports deliberate plaintext fields, including its default `_unencrypted` suffix. Keep sensitive data out of field names and fields excluded from encryption. Opaque file types use SOPS’s binary envelope.
 - Your working files, editor backups, diffs and command output can contain plaintext. A merge uses private temporary files during normal execution. Protect the checkout, temp directory and logs accordingly.
-- Removing a recipient changes access to newly encrypted versions. A former recipient can still decrypt older commits and retain previous plaintext or data keys. Rotate exposed credentials at their source.
+- Removing a recipient changes access to newly encrypted versions. A former recipient can still decrypt older commits and retain previous plaintext or data keys. Rotate exposed credentials at their source; `remove-recipient` lists the files and value names the removed key could decrypt.
 
 ## What verification checks
 

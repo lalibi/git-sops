@@ -156,7 +156,7 @@ git-sops remove-recipient BOB_AGE_KEY --everywhere --dry-run
 git-sops remove-recipient BOB_AGE_KEY --everywhere --commit
 ```
 
-`group set` replaces the entire named list. `add-recipient` and `remove-recipient` edit the default list unless given `--group`. `--everywhere` removes a recipient from all lists together. Each active group and the default must retain a recipient. `check` flags single-recipient groups so you can add a second maintainer or offline recovery key. A former recipient can still read old commits and copies they already decrypted.
+`group set` replaces the entire named list. `add-recipient` and `remove-recipient` edit the default list unless given `--group`. `--everywhere` removes a recipient from all lists together. Each active group and the default must retain a recipient. `check` flags single-recipient groups so you can add a second maintainer or offline recovery key. A former recipient can still read old commits and copies they already decrypted, so `remove-recipient` ends with a checklist: each file the removed key could decrypt, with the names of its encrypted values. Change those values at their source.
 
 Group policies use the header `# Managed by git-sops (recipient groups v2)`. Existing v1 group policies retain their memberships and path assignments on migration. After upgrading, run `git-sops join` to configure the clone. Authorized files decrypt normally. Files for other groups stay encrypted through checkout and `git add -A`. The pre-commit check compares the staged files' age recipients with the staged group policy. Git hosting permissions still control who can push changes.
 
