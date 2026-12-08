@@ -7,6 +7,7 @@ import (
 
 func newReviewCommand(o *setup.Options) *cobra.Command {
 	var ro setup.ReviewOptions
+	var asJSON bool
 	cmd := &cobra.Command{
 		Use:   "review <base> [<head>]",
 		Short: "Summarize what a range of commits changes about access and protection (for pull requests and CI)",
@@ -28,9 +29,17 @@ required check makes those changes visible to reviewers.`,
 			if len(args) == 2 {
 				ro.Head = args[1]
 			}
-			return setup.Review(*o, ro)
+			startJSON(asJSON)
+			report, err := setup.Review(*o, ro)
+			if asJSON && report != nil {
+				if jsonErr := printJSON(report); jsonErr != nil {
+					return jsonErr
+				}
+			}
+			return err
 		},
 	}
 	cmd.Flags().BoolVar(&ro.Strict, "strict", false, "also fail when recipients, groups or protection change")
+	addJSONFlag(cmd, &asJSON)
 	return cmd
 }

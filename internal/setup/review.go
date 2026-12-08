@@ -21,57 +21,122 @@ type ReviewOptions struct {
 
 // Review summarizes what a range of commits changes about who can read which files, and fails
 // when a protected path received plaintext in any commit of the range. It needs no private key.
-func Review(o Options, ro ReviewOptions) error {
+func Review(o Options, ro ReviewOptions) (*ReviewReport, error) {
 	g, err := gitx.New("")
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if g.Dir, err = gitx.ToplevelOf(g.Exe, o.RepoPath); err != nil {
-		return err
+		return nil, err
 	}
 	sopsExe, err := sopsx.Find()
 	if err != nil {
-		return err
+		return nil, err
 	}
 	s := &sopsx.Client{Exe: sopsExe, Dir: g.Dir}
 	base, err := g.Output("rev-parse", "--verify", "--end-of-options", ro.Base+"^{commit}")
 	if err != nil {
-		return fmt.Errorf("unknown base %q", ro.Base)
+		return nil, fmt.Errorf("unknown base %q", ro.Base)
 	}
 	head, err := g.Output("rev-parse", "--verify", "--end-of-options", ro.Head+"^{commit}")
 	if err != nil {
-		return fmt.Errorf("unknown head %q", ro.Head)
+		return nil, fmt.Errorf("unknown head %q", ro.Head)
 	}
 	ui.Header("review", g.Dir)
 	ui.Printf("%s..%s", ro.Base, ro.Head)
 
-	r := &reviewReport{}
+	r := &reviewReport{out: ReviewReport{Base: base, Head: head}}
 	if err := r.policy(g, base, head); err != nil {
-		return err
+		return nil, err
 	}
 	if err := r.protection(g, base, head); err != nil {
-		return err
+		return nil, err
 	}
 	if err := r.plaintext(g, s, base, head); err != nil {
-		return err
+		return nil, err
 	}
 
+	r.out.Changed = r.changed
+	r.out.emptyLists()
 	ui.Printf("")
 	switch {
 	case r.plaintextFound:
-		return &ExitCodeError{Code: 1, Message: "Plaintext reached protected paths in this range. Rewrite the commits before merging and rotate the exposed values."}
+		return &r.out, &ExitCodeError{Code: 1, Message: "Plaintext reached protected paths in this range. Rewrite the commits before merging and rotate the exposed values."}
 	case ro.Strict && r.changed:
-		return &ExitCodeError{Code: 1, Message: "Access or protection changed in this range (--strict): review the changes above."}
+		return &r.out, &ExitCodeError{Code: 1, Message: "Access or protection changed in this range (--strict): review the changes above."}
 	case r.changed:
 		ui.Warnf("Access or protection changed in this range: review the changes above.")
 	default:
 		ui.Okf("No change to recipients or protection, and no plaintext in protected paths.")
 	}
-	return nil
+	return &r.out, nil
+}
+
+// emptyLists turns nil lists into empty ones, so --json always prints arrays.
+func (o *ReviewReport) emptyLists() {
+	for _, l := range []*[]ReviewKey{&o.RecipientsAdded, &o.RecipientsRemoved} {
+		if *l == nil {
+			*l = []ReviewKey{}
+		}
+	}
+	for _, l := range []*[]ReviewRule{&o.RulesAdded, &o.RulesRemoved, &o.RulesReassigned} {
+		if *l == nil {
+			*l = []ReviewRule{}
+		}
+	}
+	for _, l := range []*[]string{&o.Unprotected, &o.Protected} {
+		if *l == nil {
+			*l = []string{}
+		}
+	}
+	if o.Plaintext == nil {
+		o.Plaintext = []ReviewLeak{}
+	}
+}
+
+// ReviewKey is a recipient added to or removed from a group.
+type ReviewKey struct {
+	Recipient string `json:"recipient"`
+	Name      string `json:"name,omitempty"`
+	Group     string `json:"group"`
+}
+
+// ReviewRule is a protection rule that was added, removed or assigned to another group.
+type ReviewRule struct {
+	Rule  string `json:"rule"`
+	Group string `json:"group,omitempty"`
+	From  string `json:"from,omitempty"`
+}
+
+// ReviewLeak is a version of a protected path committed without SOPS encryption.
+type ReviewLeak struct {
+	Path string `json:"path"`
+	Blob string `json:"blob"`
+}
+
+// ReviewReport is what review found, as review --json prints it.
+type ReviewReport struct {
+	Base string `json:"base"`
+	Head string `json:"head"`
+	// Changed is true when recipients, rules or protection changed.
+	Changed bool `json:"changed"`
+	// HandWritten is true when a policy not managed by git-sops changed; it is not compared.
+	HandWritten       bool         `json:"hand_written_policy_changed"`
+	RecipientsAdded   []ReviewKey  `json:"recipients_added"`
+	RecipientsRemoved []ReviewKey  `json:"recipients_removed"`
+	RulesAdded        []ReviewRule `json:"rules_added"`
+	RulesRemoved      []ReviewRule `json:"rules_removed"`
+	RulesReassigned   []ReviewRule `json:"rules_reassigned"`
+	Unprotected       []string     `json:"no_longer_protected"`
+	Protected         []string     `json:"newly_protected"`
+	// Checked counts the protected versions read in the range.
+	Checked   int          `json:"versions_checked"`
+	Plaintext []ReviewLeak `json:"plaintext"`
 }
 
 type reviewReport struct {
 	changed, plaintextFound bool
+	out                     ReviewReport
 }
 
 func (r *reviewReport) row(status ui.Status, label, value string, details ...string) {
@@ -127,6 +192,7 @@ func (r *reviewReport) policy(g *gitx.Git, base, head string) error {
 		return nil
 	}
 	if before == nil && beforeRaw != nil || after == nil && afterRaw != nil {
+		r.out.HandWritten = true
 		r.row(ui.StatusWarn, ".sops.yaml", "a hand-written policy changed", "Review its creation rules and keys manually.")
 		return nil
 	}
@@ -153,12 +219,14 @@ func (r *reviewReport) policy(g *gitx.Git, base, head string) error {
 	for _, name := range names {
 		for _, key := range cur[name] {
 			if !slices.Contains(old[name], key) {
+				r.out.RecipientsAdded = append(r.out.RecipientsAdded, ReviewKey{key, after.RecipientNames[key], name})
 				r.row(ui.StatusWarn, "Recipient added", label(after, key), "group "+name)
 				quiet = false
 			}
 		}
 		for _, key := range old[name] {
 			if !slices.Contains(cur[name], key) {
+				r.out.RecipientsRemoved = append(r.out.RecipientsRemoved, ReviewKey{key, before.RecipientNames[key], name})
 				r.row(ui.StatusWarn, "Recipient removed", label(before, key), "group "+name,
 					"Older commits stay readable with this key; rotate the values it could see.")
 				quiet = false
@@ -175,15 +243,18 @@ func (r *reviewReport) policy(g *gitx.Git, base, head string) error {
 	}
 	for _, rule := range newRules {
 		if !slices.Contains(oldRules, rule) {
+			r.out.RulesAdded = append(r.out.RulesAdded, ReviewRule{Rule: rule, Group: after.GroupForRule(rule)})
 			r.row(ui.StatusWarn, "Rule added", rule, "group "+after.GroupForRule(rule))
 			quiet = false
 		} else if before.GroupForRule(rule) != after.GroupForRule(rule) {
+			r.out.RulesReassigned = append(r.out.RulesReassigned, ReviewRule{Rule: rule, Group: after.GroupForRule(rule), From: before.GroupForRule(rule)})
 			r.row(ui.StatusWarn, "Rule reassigned", rule, before.GroupForRule(rule)+" -> "+after.GroupForRule(rule))
 			quiet = false
 		}
 	}
 	for _, rule := range oldRules {
 		if !slices.Contains(newRules, rule) {
+			r.out.RulesRemoved = append(r.out.RulesRemoved, ReviewRule{Rule: rule, Group: before.GroupForRule(rule)})
 			r.row(ui.StatusWarn, "Rule removed", rule)
 			quiet = false
 		}
@@ -237,6 +308,7 @@ func (r *reviewReport) protection(g *gitx.Git, base, head string) error {
 			gained = append(gained, f)
 		}
 	}
+	r.out.Unprotected, r.out.Protected = lost, gained
 	if len(lost) > 0 {
 		r.row(ui.StatusWarn, "No longer protected", fmt.Sprintf("%d file(s)", len(lost)), lost...)
 	}
@@ -292,8 +364,10 @@ func (r *reviewReport) plaintext(g *gitx.Git, s *sopsx.Client, base, head string
 		}
 		if !s.IsEncrypted(c.path, data) {
 			leaks = append(leaks, fmt.Sprintf("%s (blob %s)", c.path, c.blob[:12]))
+			r.out.Plaintext = append(r.out.Plaintext, ReviewLeak{c.path, c.blob})
 		}
 	}
+	r.out.Checked = len(checked)
 	switch {
 	case len(leaks) > 0:
 		r.row(ui.StatusFail, "Plaintext", fmt.Sprintf("%d protected version(s) without SOPS encryption", len(leaks)), leaks...)

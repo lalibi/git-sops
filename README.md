@@ -73,7 +73,7 @@ git-sops build-hook             # .NET: unseal before each build, so F5 just wor
 
 ## Security and operations
 
-Structured SOPS files expose field names. Paths, commit messages, public recipients and earlier versions remain visible in Git. A trusted checkout can contain plaintext in files, diffs and build output. Review the policy and run `git-sops verify` in CI if you rely on it for contributor changes. For a pull request, `git-sops review <base>` lists added and removed recipients, rule changes and files that lost protection. It fails if any commit in the range wrote plaintext to a protected path. Add `--strict` to also fail on any access change. [Security model and reporting](SECURITY.md)
+Structured SOPS files expose field names. Paths, commit messages, public recipients and earlier versions remain visible in Git. A trusted checkout can contain plaintext in files, diffs and build output. Review the policy and run `git-sops verify` in CI if you rely on it for contributor changes. For a pull request, `git-sops review <base>` lists added and removed recipients, rule changes and files that lost protection. It fails if any commit in the range wrote plaintext to a protected path. Add `--strict` to also fail on any access change. `status`, `check`, `access` and `review` print JSON with `--json`. [Security model and reporting](SECURITY.md)
 
 | Task | Guide |
 | --- | --- |

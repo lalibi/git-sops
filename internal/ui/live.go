@@ -2,7 +2,6 @@ package ui
 
 import (
 	"fmt"
-	"os"
 	"strings"
 	"time"
 
@@ -19,7 +18,7 @@ func drawLocked() {
 	if cur == nil {
 		return
 	}
-	fmt.Fprint(os.Stdout, "\r\x1b[2K"+fit(cur.render()))
+	fmt.Fprint(stdout, "\r\x1b[2K"+fit(cur.render()))
 }
 
 func startLive(l *live) {
@@ -32,7 +31,7 @@ func startLive(l *live) {
 func stopLive() {
 	mu.Lock()
 	if cur != nil {
-		fmt.Fprint(os.Stdout, "\r\x1b[2K")
+		fmt.Fprint(stdout, "\r\x1b[2K")
 		cur = nil
 	}
 	mu.Unlock()
@@ -40,7 +39,7 @@ func stopLive() {
 
 // fit keeps the live line on one row so the next redraw can overwrite it cleanly.
 func fit(s string) string {
-	width, _, err := term.GetSize(int(os.Stdout.Fd()))
+	width, _, err := term.GetSize(int(stdout.Fd()))
 	if err != nil || width <= 4 {
 		return s
 	}
@@ -154,10 +153,10 @@ func (s *Spinner) Fail(format string, args ...any) {
 	s.end()
 	msg := fmt.Sprintf(format, args...)
 	if !fancy() {
-		emit(os.Stdout, "[FAIL] "+msg)
+		emit(stdout, "[FAIL] "+msg)
 		return
 	}
-	emit(os.Stdout, paint(outRenderer, colorRed, glyphSet().fail)+" "+msg)
+	emit(stdout, paint(outRenderer, colorRed, glyphSet().fail)+" "+msg)
 }
 
 // Task runs fn under a spinner titled title and reports the outcome.

@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 	"text/tabwriter"
+	"time"
 
 	"github.com/charmbracelet/lipgloss"
 	"github.com/lalibi/git-sops/internal/gitx"
@@ -20,12 +21,13 @@ import (
 )
 
 func newStatusCommand(o *setup.Options) *cobra.Command {
-	var onlyProtected, onlyUnprotected bool
+	var onlyProtected, onlyUnprotected, asJSON bool
 	cmd := &cobra.Command{
 		Use: "status [path or glob]...", Short: "List tracked files, protection rules and encryption in the index",
 		Long:    "Inspect staged attributes and index blobs without a private key. Optional repository-root-relative files, directories and quoted globs limit the check to matching tracked paths.",
-		Example: "  git-sops status secrets/ README.md\n  git-sops status --protected '**/*.env'",
+		Example: "  git-sops status secrets/ README.md\n  git-sops status --protected '**/*.env'\n  git-sops status --json",
 		RunE: func(cmd *cobra.Command, paths []string) error {
+			startJSON(asJSON)
 			g, err := gitx.New(o.RepoPath)
 			if err != nil {
 				return err
@@ -68,6 +70,9 @@ func newStatusCommand(o *setup.Options) *cobra.Command {
 				submodules[path] = fields[0] == "160000"
 			}
 			if len(files) == 0 {
+				if asJSON {
+					return printJSON(statusJSON(root, nil, 0, 0, 0))
+				}
 				if len(paths) > 0 {
 					fmt.Fprintln(cmd.OutOrStdout(), "No tracked files match the selected paths.")
 				} else {
@@ -126,10 +131,19 @@ func newStatusCommand(o *setup.Options) *cobra.Command {
 				if strings.ContainsAny(path, "\t\r\n") {
 					label = strconv.Quote(path)
 				}
-				rows = append(rows, statusRow{label, protection, state})
+				rows = append(rows, statusRow{label, protection, state, path, protected, problem})
 			}
-			if err := renderStatus(cmd.OutOrStdout(), root, rows, len(files), protectedCount, issues, len(paths) > 0); err != nil {
+			out := cmd.OutOrStdout()
+			if asJSON {
+				out = os.Stderr
+			}
+			if err := renderStatus(out, root, rows, len(files), protectedCount, issues, len(paths) > 0); err != nil {
 				return err
+			}
+			if asJSON {
+				if err := printJSON(statusJSON(root, rows, len(files), protectedCount, issues)); err != nil {
+					return err
+				}
 			}
 			if issues > 0 {
 				return &setup.ExitCodeError{Code: 1, Message: "Index contains protected entries without SOPS encryption or unresolved conflicts."}
@@ -140,10 +154,49 @@ func newStatusCommand(o *setup.Options) *cobra.Command {
 	cmd.Flags().BoolVar(&onlyProtected, "protected", false, "show only files with staged filter=sops")
 	cmd.Flags().BoolVar(&onlyUnprotected, "unprotected", false, "show only files without staged filter=sops")
 	cmd.MarkFlagsMutuallyExclusive("protected", "unprotected")
+	addJSONFlag(cmd, &asJSON)
 	return cmd
 }
 
-type statusRow struct{ path, protection, state string }
+type statusRow struct {
+	path, protection, state string
+	// raw is the path as Git reports it; path may be quoted for display.
+	raw                string
+	protected, problem bool
+}
+
+// statusFile is one row of status --json.
+type statusFile struct {
+	Path      string `json:"path"`
+	Protected bool   `json:"protected"`
+	Index     string `json:"index"`
+	Problem   bool   `json:"problem"`
+}
+
+func statusJSON(root string, rows []statusRow, tracked, protected, issues int) any {
+	files := []statusFile{}
+	for _, r := range rows {
+		files = append(files, statusFile{r.raw, r.protected, strings.TrimSuffix(r.state, " (!)"), r.problem})
+	}
+	var worktree struct {
+		Sealed        bool       `json:"sealed"`
+		UnsealedUntil *time.Time `json:"unsealed_until,omitempty"`
+	}
+	if state, err := sealstate.Load(root); err == nil {
+		worktree.Sealed = state.Sealed()
+		if !worktree.Sealed && !state.Deadline.IsZero() {
+			worktree.UnsealedUntil = &state.Deadline
+		}
+	}
+	return struct {
+		Root      string       `json:"root"`
+		Tracked   int          `json:"tracked"`
+		Protected int          `json:"protected"`
+		Issues    int          `json:"issues"`
+		Worktree  any          `json:"worktree"`
+		Files     []statusFile `json:"files"`
+	}{root, tracked, protected, issues, worktree, files}
+}
 
 // worktreeLine describes what protected files hold on disk in this worktree.
 func worktreeLine(root string) string {

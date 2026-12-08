@@ -248,12 +248,24 @@ func newMigrateCommand(o *setup.Options) *cobra.Command {
 }
 
 func newCheckCommand(o *setup.Options) *cobra.Command {
-	return &cobra.Command{
+	var asJSON bool
+	cmd := &cobra.Command{
 		Use:   "check",
 		Short: "Check Git, SOPS, your age key and (inside a repository) the git-sops setup",
 		Args:  cobra.NoArgs,
-		RunE:  func(*cobra.Command, []string) error { return check.Run(o.RepoPath) },
+		RunE: func(*cobra.Command, []string) error {
+			startJSON(asJSON)
+			report, err := check.Run(o.RepoPath)
+			if asJSON {
+				if jsonErr := printJSON(report); jsonErr != nil {
+					return jsonErr
+				}
+			}
+			return err
+		},
 	}
+	addJSONFlag(cmd, &asJSON)
+	return cmd
 }
 
 func newInstallSopsCommand() *cobra.Command {

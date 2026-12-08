@@ -296,6 +296,22 @@ git-sops decrypt --in-place --recursive secrets/
 
 When walking a directory, files that are not SOPS ciphertext are left alone. Only decrypt in place in a throwaway checkout: the files become plaintext on disk.
 
+## Scripts and CI
+
+`status`, `check`, `access` and `review` accept `--json`. Standard output then carries one JSON document, and the usual report goes to standard error, so CI logs still show it. Exit codes stay the same: `status` exits with 1 when the index has problems, `check` when something required is broken, and `review` when it finds plaintext (or, with `--strict`, any access change).
+
+```sh
+git-sops status --json | jq -r '.files[] | select(.problem) | .path'
+git-sops review --json --strict "$BASE_SHA" > review.json
+```
+
+| Command | Main fields |
+| --- | --- |
+| `status` | `tracked`, `protected`, `issues`, `worktree.sealed`, `worktree.unsealed_until`, and `files[]` with `path`, `protected`, `index` (`encrypted`, `plaintext`, `unmerged` or `submodule`) and `problem` |
+| `check` | `ok`, `warnings`, `repository`, and `checks[]` with `section`, `status` (`ok`, `warn`, `fail` or `info`), `label`, `value` and `details` |
+| `access` | `managed`, `files`, and `recipients[]` with `recipient`, `name`, `groups` and `files`. Given a recipient: `recipient`, `rules[]` and `accessible_files` |
+| `review` | `base`, `head`, `changed`, `recipients_added`, `recipients_removed`, `rules_added`, `rules_removed`, `rules_reassigned`, `no_longer_protected`, `newly_protected`, `versions_checked`, and `plaintext[]` with `path` and `blob` |
+
 ## Recovery and troubleshooting
 
 ### `error loading config: no matching creation rules found`

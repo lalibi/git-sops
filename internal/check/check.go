@@ -21,9 +21,33 @@ import (
 	"github.com/lalibi/git-sops/internal/ui"
 )
 
-type report struct{ failed, warned bool }
+// Result is one check, as check --json prints it.
+type Result struct {
+	Section string   `json:"section"`
+	Status  string   `json:"status"`
+	Label   string   `json:"label"`
+	Value   string   `json:"value"`
+	Details []string `json:"details,omitempty"`
+}
+
+// Report is the document check --json prints.
+type Report struct {
+	OK         bool     `json:"ok"`
+	Warnings   bool     `json:"warnings"`
+	Repository string   `json:"repository,omitempty"`
+	Checks     []Result `json:"checks"`
+}
+
+type report struct {
+	failed, warned bool
+	section        string
+	results        []Result
+}
+
+var statusNames = map[ui.Status]string{ui.StatusOK: "ok", ui.StatusWarn: "warn", ui.StatusFail: "fail", ui.StatusInfo: "info"}
 
 func (r *report) row(status ui.Status, label, value string, details ...string) {
+	r.results = append(r.results, Result{r.section, statusNames[status], label, value, details})
 	if status == ui.StatusFail {
 		r.failed = true
 	} else if status == ui.StatusWarn {
@@ -32,10 +56,12 @@ func (r *report) row(status ui.Status, label, value string, details ...string) {
 	ui.Row(status, label, value, details...)
 }
 
-// Run prints the environment status and, inside a repository, the repository status.
-// It returns an exit-code error when something required is missing or broken.
-func Run(repoPath string) error {
-	r := &report{}
+// Run prints the environment status and, inside a repository, the repository status, and
+// returns the same results for --json. The error is an exit-code error when something required
+// is missing or broken.
+func Run(repoPath string) (*Report, error) {
+	r := &report{section: "environment"}
+	out := &Report{}
 	setup.ExpireUnseal(setup.Options{RepoPath: repoPath})
 
 	ui.Header("check", "")
@@ -52,21 +78,23 @@ func Run(repoPath string) error {
 	if g != nil {
 		if root, err := gitx.ToplevelOf(g.Exe, repoPath); err == nil {
 			ui.Section("Repository  " + ui.Dim(root))
+			r.section, out.Repository = "repository", root
 			g.Dir = root
 			repository(r, g, sopsExe, root, id)
 		}
 	}
 
+	out.OK, out.Warnings, out.Checks = !r.failed, r.warned, r.results
 	ui.Printf("")
 	if r.failed {
-		return &setup.ExitCodeError{Code: 1}
+		return out, &setup.ExitCodeError{Code: 1}
 	}
 	if r.warned {
 		ui.Warnf("Check completed with warnings")
 	} else {
 		ui.Okf("Everything looks good")
 	}
-	return nil
+	return out, nil
 }
 
 func environment(r *report) (*gitx.Git, string) {

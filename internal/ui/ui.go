@@ -15,6 +15,9 @@ import (
 )
 
 var (
+	// stdout receives the human-readable report; ReportToStderr moves it aside for --json.
+	stdout = os.Stdout
+
 	outRenderer = lipgloss.NewRenderer(os.Stdout)
 	errRenderer = lipgloss.NewRenderer(os.Stderr)
 
@@ -77,7 +80,7 @@ func emit(w io.Writer, line string) {
 	lastBlank = line == ""
 
 	if cur != nil {
-		fmt.Fprint(os.Stdout, "\r\x1b[2K")
+		fmt.Fprint(stdout, "\r\x1b[2K")
 	}
 	fmt.Fprintln(w, line)
 	if cur != nil {
@@ -88,19 +91,19 @@ func emit(w io.Writer, line string) {
 func Infof(format string, args ...any) {
 	msg := fmt.Sprintf(format, args...)
 	if !fancy() {
-		emit(os.Stdout, "[INFO] "+msg)
+		emit(stdout, "[INFO] "+msg)
 		return
 	}
-	emit(os.Stdout, paint(outRenderer, colorCyan, glyphSet().info)+" "+msg)
+	emit(stdout, paint(outRenderer, colorCyan, glyphSet().info)+" "+msg)
 }
 
 func Okf(format string, args ...any) {
 	msg := fmt.Sprintf(format, args...)
 	if !fancy() {
-		emit(os.Stdout, "[ OK ] "+msg)
+		emit(stdout, "[ OK ] "+msg)
 		return
 	}
-	emit(os.Stdout, paint(outRenderer, colorGreen, glyphSet().ok)+" "+msg)
+	emit(stdout, paint(outRenderer, colorGreen, glyphSet().ok)+" "+msg)
 }
 
 func Warnf(format string, args ...any) {
@@ -122,7 +125,7 @@ func Fail(err error) {
 }
 
 func Printf(format string, args ...any) {
-	emit(os.Stdout, fmt.Sprintf(format, args...))
+	emit(stdout, fmt.Sprintf(format, args...))
 }
 
 func Dim(s string) string { return paint(outRenderer, colorDim, s) }
@@ -143,19 +146,19 @@ func Header(command, repo string) {
 	if repo != "" {
 		line += "  " + Dim(repo)
 	}
-	emit(os.Stdout, "")
-	emit(os.Stdout, line)
-	emit(os.Stdout, "")
+	emit(stdout, "")
+	emit(stdout, line)
+	emit(stdout, "")
 }
 
 // Section starts a titled group of lines.
 func Section(title string) {
-	emit(os.Stdout, "")
+	emit(stdout, "")
 	if !fancy() {
-		emit(os.Stdout, title)
+		emit(stdout, title)
 		return
 	}
-	emit(os.Stdout, bold(outRenderer, title))
+	emit(stdout, bold(outRenderer, title))
 }
 
 type Status int
@@ -171,9 +174,9 @@ const (
 func Row(status Status, label, value string, details ...string) {
 	if !fancy() {
 		tag := map[Status]string{StatusOK: "[ OK ]", StatusWarn: "[WARN]", StatusFail: "[FAIL]", StatusInfo: "[INFO]"}[status]
-		emit(os.Stdout, fmt.Sprintf("%s %s: %s", tag, label, value))
+		emit(stdout, fmt.Sprintf("%s %s: %s", tag, label, value))
 		for _, d := range details {
-			emit(os.Stdout, "       "+d)
+			emit(stdout, "       "+d)
 		}
 		return
 	}
@@ -191,20 +194,20 @@ func Row(status Status, label, value string, details ...string) {
 		mark = paint(outRenderer, colorBlue, g.bullet)
 	}
 
-	emit(os.Stdout, fmt.Sprintf("  %s %-18s %s", mark, label, value))
+	emit(stdout, fmt.Sprintf("  %s %-18s %s", mark, label, value))
 	for _, d := range details {
-		emit(os.Stdout, fmt.Sprintf("    %-18s %s", "", Dim(d)))
+		emit(stdout, fmt.Sprintf("    %-18s %s", "", Dim(d)))
 	}
 }
 
 // Box prints a bordered call-out for information the user must not miss.
 func Box(title string, lines ...string) {
-	emit(os.Stdout, "")
+	emit(stdout, "")
 
 	if !fancy() {
-		emit(os.Stdout, title)
+		emit(stdout, title)
 		for _, l := range lines {
-			emit(os.Stdout, "  "+l)
+			emit(stdout, "  "+l)
 		}
 		return
 	}
@@ -215,5 +218,13 @@ func Box(title string, lines ...string) {
 		BorderForeground(lipgloss.Color(colorCyan)).
 		Padding(0, 2)
 
-	emit(os.Stdout, box.Render(body))
+	emit(stdout, box.Render(body))
+}
+
+// ReportToStderr sends everything that would go to standard output to standard error, so a
+// command can print one machine-readable document on standard output.
+func ReportToStderr() {
+	mu.Lock()
+	defer mu.Unlock()
+	stdout, outRenderer, outTTY = os.Stderr, errRenderer, errTTY
 }
