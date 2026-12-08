@@ -34,6 +34,8 @@ type Options struct {
 	RemoveGitCryptMetadata bool
 	// Unseal makes join decrypt the working tree instead of keeping it sealed.
 	Unseal bool
+	// Replace lists the recipients that replace-recipient swaps for Recipients[0] in every list.
+	Replace []string
 }
 
 const defaultProtectedPath = "secrets/"

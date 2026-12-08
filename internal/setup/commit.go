@@ -45,6 +45,7 @@ func generatedCommitMessage(command string, specs []config.Spec, recipients []st
 		"unprotect":         "🔓 Remove file protection",
 		"add-recipient":     "🔑 Add encryption recipients",
 		"remove-recipient":  "🔑 Remove encryption recipients",
+		"replace-recipient": "🔑 Replace encryption recipients",
 		"migrate-git-crypt": "🔐 Migrate git-crypt protection to SOPS",
 	}
 	var body strings.Builder
@@ -53,9 +54,11 @@ func generatedCommitMessage(command string, specs []config.Spec, recipients []st
 	switch command {
 	case "unprotect":
 		pathsLabel = "Remove protection from the following paths:"
-	case "add-recipient", "remove-recipient", "group-set":
+	case "add-recipient", "remove-recipient", "replace-recipient", "group-set":
 		label := "Add the following public age recipients:"
-		if command == "remove-recipient" {
+		if command == "replace-recipient" {
+			label = "Replace the following public age recipients:"
+		} else if command == "remove-recipient" {
 			label = "Remove the following public age recipients:"
 		} else if command == "group-set" {
 			label = "Set group membership to the following public age recipients:"

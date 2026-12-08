@@ -82,11 +82,26 @@ Repository policies currently accept native `age1…` X25519 recipients only, so
 git-sops key unseal               # restores keys.txt and removes the protected copy
 ```
 
-## Rolling out a new key without risk
+## Rotating your key
 
-Your files can have several recipients, so you can switch keys step by step:
+`git-sops key rotate` replaces your identity with a new one. It works across several repositories without leaving any of them unreadable:
 
-1. Create or protect the new identity.
+```text
+git-sops key rotate --commit                     # new identity; this repository switches to it
+git-sops -C ../other-repo key rotate --commit    # repeat in each repository that lists the old key
+git-sops key rotate --finish                     # remove the old identity from this machine
+```
+
+- The first run writes a new identity into your key file. It keeps the old one below it as **retired**, stored the same way: plaintext, DPAPI, or under the same passphrase. Files encrypted for either key still decrypt.
+- In each repository, the old recipient is replaced by the new one in every recipient list and group, keeping its name, and the protected files are re-encrypted. Collaborators need to do nothing after they pull.
+- `git-sops key status` lists the retired key until you finish. `--finish` refuses to run in a repository that still lists it, and asks before removing it.
+- Back up the new identity offline. Earlier backups do not decrypt commits made after the rotation.
+
+Old commits stay encrypted for the old key. If it may have been copied, change the values it could read at their source.
+
+To move to a hardware key instead, which `key rotate` does not create, switch step by step:
+
+1. Create the new identity with its plugin.
 2. Run `git-sops add-recipient <new age1…> --commit` from an identity that can already decrypt.
 3. Confirm that a fresh clone with only the new identity can run `git-sops join`.
 4. Then remove the old recipient with `remove-recipient`, or keep it offline as a break-glass recovery key.

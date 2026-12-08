@@ -64,7 +64,7 @@ func newRootCommand() *cobra.Command {
 		newAccessCommand(&opts),
 		newMigrateCommand(&opts),
 		newCheckCommand(&opts),
-		newKeyCommand(),
+		newKeyCommand(&opts),
 		newSealCommand(&opts),
 		newUnsealCommand(&opts),
 		newShowCommand(&opts),

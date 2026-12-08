@@ -73,12 +73,9 @@ func (s *Store) matches(content []byte) bool {
 	if err != nil {
 		return false
 	}
-	for _, k := range have {
-		if slices.Contains(want, k) {
-			return true
-		}
-	}
-	return false
+	// The first recorded recipient is the current one; a retired key alone would not decrypt
+	// files re-encrypted after a rotation.
+	return len(want) > 0 && slices.Contains(have, want[0])
 }
 
 func decryptPassphrase(data, pass []byte) ([]byte, error) {

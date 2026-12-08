@@ -204,3 +204,56 @@ func TestKeyProtectNamesRemainHiddenAliases(t *testing.T) {
 		}
 	}
 }
+
+func TestKeyRotateReplacesTheIdentityAcrossRepositories(t *testing.T) {
+	s := newSandbox(t)
+	first := protectedRepo(t, s)
+	s.git(first, "commit", "-m", "protect secrets")
+	second := protectedRepo(t, s)
+	s.git(second, "commit", "-m", "protect secrets")
+	old := recipientIn(t, s.mustGitSops(first, "check"))
+
+	out := s.mustGitSops(first, "key", "rotate", "--commit")
+	if !strings.Contains(out, "New identity") || !strings.Contains(out, "Rotation in progress") {
+		t.Fatalf("rotate must report the new identity and the next steps:\n%s", out)
+	}
+	status := s.mustGitSops(first, "key", "status")
+	if !strings.Contains(status, "Retired") || !strings.Contains(status, old) {
+		t.Fatalf("key status must show the retired key:\n%s", status)
+	}
+	policy := read(t, filepath.Join(first, ".sops.yaml"))
+	if strings.Contains(policy, old) {
+		t.Fatalf("the first repository still lists the old key:\n%s", policy)
+	}
+	if blob := s.git(first, "cat-file", "blob", "HEAD:secrets/db.json"); strings.Contains(blob, old) {
+		t.Fatal("the committed ciphertext is still encrypted for the old key")
+	}
+	if r := s.gitSops(first, "key", "rotate"); r.code != 0 || !strings.Contains(r.out, "does not list the retired key") {
+		t.Fatalf("a second run in the same repository must change nothing (code %d):\n%s", r.code, r.out)
+	}
+
+	// The second repository is still encrypted for the old key alone, and still decrypts.
+	if got := s.mustGitSops(second, "show", "secrets/db.json"); !strings.Contains(got, "hunter2") {
+		t.Fatalf("the retired key must still decrypt repositories not yet rotated:\n%s", got)
+	}
+	if r := s.gitSops(second, "key", "rotate", "--finish", "--yes"); r.code == 0 || !strings.Contains(r.out, "still lists the retired key") {
+		t.Fatalf("--finish must refuse while this repository lists the retired key (code %d):\n%s", r.code, r.out)
+	}
+	if out := s.mustGitSops(second, "key", "rotate", "--commit"); !strings.Contains(out, "Continuing the rotation") {
+		t.Fatalf("rotate in another repository must reuse the new identity:\n%s", out)
+	}
+	s.mustGitSops(second, "key", "rotate", "--finish", "--yes")
+
+	key, err := os.ReadFile(s.keyFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := strings.Count(string(key), "AGE-SECRET-KEY-"); n != 1 || strings.Contains(string(key), "retired") {
+		t.Fatalf("--finish must leave exactly the new identity (%d found):\n%s", n, key)
+	}
+	for _, repo := range []string{first, second} {
+		if got := s.mustGitSops(repo, "show", "secrets/db.json"); !strings.Contains(got, "hunter2") {
+			t.Fatalf("%s must decrypt with the new identity alone:\n%s", repo, got)
+		}
+	}
+}

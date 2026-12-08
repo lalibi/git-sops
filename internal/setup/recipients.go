@@ -326,3 +326,11 @@ func rekey(e *Env, path string) error {
 	}
 	return nil
 }
+
+// ReplaceRecipients swaps the retired keys for current in every recipient list of the managed
+// .sops.yaml and re-encrypts the affected files, as one change. key rotate uses it in each
+// repository. It returns ErrNothingToReplace when no list names a retired key.
+func ReplaceRecipients(o Options, retired []string, current string) error {
+	o.Recipients, o.Replace, o.Group, o.Everywhere = []string{current}, retired, "", false
+	return EditAccess(o, "replace-recipient")
+}

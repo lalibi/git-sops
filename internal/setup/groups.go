@@ -104,6 +104,10 @@ func editAccess(e *Env, o Options, action string) error {
 		if err := editMembership(&next, group, o, action); err != nil {
 			return err
 		}
+	case "replace-recipient":
+		if !replaceMembers(&next, o.Replace, o.Recipients[0]) {
+			return ErrNothingToReplace
+		}
 	default:
 		return fmt.Errorf("unknown access operation %q", action)
 	}
@@ -237,7 +241,14 @@ func editAccess(e *Env, o Options, action string) error {
 	if action == "remove-recipient" {
 		ui.Warnf("Earlier commits and previously decrypted copies remain accessible to former recipients.")
 	}
-	return commitChanges(e, o, action, affected, o.Recipients)
+	changed := o.Recipients
+	if action == "replace-recipient" {
+		changed = nil
+		for _, k := range o.Replace {
+			changed = append(changed, k+" -> "+o.Recipients[0])
+		}
+	}
+	return commitChanges(e, o, action, affected, changed)
 }
 
 func editMembership(m *config.Managed, group string, o Options, action string) error {
@@ -282,4 +293,40 @@ func editMembership(m *config.Managed, group string, o Options, action string) e
 		}
 	}
 	return nil
+}
+
+// ErrNothingToReplace means no recipient list names a key that replace-recipient should swap.
+var ErrNothingToReplace = errors.New("no recipient list names the replaced keys")
+
+// replaceMembers swaps every key in old for key in each group that lists one, and moves a
+// recipient name to the new key unless it has its own. It reports whether any group changed.
+func replaceMembers(m *config.Managed, old []string, key string) bool {
+	changed := false
+	for _, g := range m.GroupNames() {
+		members := m.Groups[g]
+		if !slices.ContainsFunc(members, func(k string) bool { return slices.Contains(old, k) }) {
+			continue
+		}
+		changed = true
+		var next []string
+		for _, k := range members {
+			if slices.Contains(old, k) {
+				k = key
+			}
+			next = append(next, k)
+		}
+		m.Groups[g] = config.UniqueRecipients(next)
+	}
+	if !changed {
+		return false
+	}
+	names := maps.Clone(m.RecipientNames)
+	for _, k := range old {
+		if name := names[k]; name != "" && names[key] == "" {
+			names[key] = name
+		}
+		delete(names, k)
+	}
+	m.RecipientNames = names
+	return true
 }

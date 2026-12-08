@@ -12,13 +12,14 @@ import (
 
 	"github.com/lalibi/git-sops/internal/agekey"
 	"github.com/lalibi/git-sops/internal/keyagent"
+	"github.com/lalibi/git-sops/internal/setup"
 	"github.com/lalibi/git-sops/internal/tty"
 	"github.com/lalibi/git-sops/internal/ui"
 	"github.com/spf13/cobra"
 	"golang.org/x/term"
 )
 
-func newKeyCommand() *cobra.Command {
+func newKeyCommand(o *setup.Options) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "key",
 		Short: "Seal, unlock and inspect your local age identity",
@@ -32,7 +33,7 @@ func newKeyCommand() *cobra.Command {
 Back up the plaintext key offline (for example in a password manager) before deleting it.`,
 	}
 	cmd.AddCommand(newKeyStatusCommand(), newKeySealCommand(), newKeyUnsealCommand(),
-		newKeyUnlockCommand(), newKeyLockCommand(), newKeyEmitCommand(), newKeyAgentCommand(),
+		newKeyUnlockCommand(), newKeyLockCommand(), newKeyRotateCommand(o), newKeyEmitCommand(), newKeyAgentCommand(),
 		hiddenAlias("protect", newKeySealCommand()), hiddenAlias("unprotect", newKeyUnsealCommand()))
 	return cmd
 }
@@ -60,7 +61,12 @@ func newKeyStatusCommand() *cobra.Command {
 				return nil
 			}
 			ui.Row(ui.StatusOK, "Identity", s.Kind.String(), s.Path)
-			if keys, err := s.Recipients(); err != nil {
+			if r, err := agekey.RotationState(); err == nil && len(r.Retired) > 0 {
+				ui.Row(ui.StatusOK, "Recipient", r.Current)
+				for _, k := range r.Retired {
+					ui.Row(ui.StatusWarn, "Retired", k, "Run `git-sops key rotate` in each repository that lists it, then `git-sops key rotate --finish`.")
+				}
+			} else if keys, err := s.Recipients(); err != nil {
 				ui.Row(ui.StatusWarn, "Recipient", "unknown", err.Error())
 			} else {
 				for _, k := range keys {

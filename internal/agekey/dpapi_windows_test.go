@@ -79,3 +79,49 @@ func TestDPAPIProtectionUnlocksWithoutPrompt(t *testing.T) {
 		t.Fatal("unprotect must remove the protected copy")
 	}
 }
+
+func TestRotateKeepsDPAPIProtectionAndTheRetiredKey(t *testing.T) {
+	_, id := isolated(t)
+	if _, err := Protect(KindDPAPI, nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := RemovePlaintext(false); err != nil {
+		t.Fatal(err)
+	}
+
+	r, err := Rotate()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r.Current == id.Recipient || len(r.Retired) != 1 || r.Retired[0] != id.Recipient {
+		t.Fatalf("rotation = %+v, previous key %s", r, id.Recipient)
+	}
+	if _, err := Rotate(); err != ErrRotationPending {
+		t.Fatalf("a second rotation must wait for --finish, got %v", err)
+	}
+	s, err := Locate()
+	if err != nil || s.Kind != KindDPAPI {
+		t.Fatalf("the identity must stay DPAPI-protected: %+v %v", s, err)
+	}
+	if state, err := RotationState(); err != nil || state.Current != r.Current || len(state.Retired) != 1 {
+		t.Fatalf("the sidecar must record the rotation without unlocking: %+v %v", state, err)
+	}
+	if loaded, err := Load(); err != nil || loaded.Recipient != r.Current {
+		t.Fatalf("Load must return the new identity: %+v %v", loaded, err)
+	}
+	content, _, err := s.Secret(false)
+	if err != nil || strings.Count(string(content), secretPrefix) != 2 {
+		t.Fatalf("both identities must unlock: %v", err)
+	}
+
+	if err := FinishRotation(); err != nil {
+		t.Fatal(err)
+	}
+	state, err := RotationState()
+	if err != nil || state.Current != r.Current || len(state.Retired) != 0 {
+		t.Fatalf("after --finish: %+v %v", state, err)
+	}
+	if content, _, err = s.Secret(false); err != nil || strings.Count(string(content), secretPrefix) != 1 {
+		t.Fatalf("only the new identity must remain: %v", err)
+	}
+}
