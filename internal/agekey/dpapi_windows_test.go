@@ -1,13 +1,20 @@
 package agekey
 
 import (
+	"bytes"
 	"os"
 	"strings"
 	"testing"
+
+	"filippo.io/age"
 )
 
 func TestUnprotectDropsVerifiedCopyBesidePlaintext(t *testing.T) {
 	keyFile, _ := isolated(t)
+	original, err := os.ReadFile(keyFile)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if _, err := Protect(KindDPAPI, nil); err != nil {
 		t.Fatal(err)
 	}
@@ -17,22 +24,31 @@ func TestUnprotectDropsVerifiedCopyBesidePlaintext(t *testing.T) {
 	if _, err := os.Stat(keyFile + DPAPIExt); !os.IsNotExist(err) {
 		t.Fatal("the protected copy must be removed")
 	}
-	if _, err := os.Stat(keyFile); err != nil {
-		t.Fatal("the plaintext key must stay")
+	if kept, err := os.ReadFile(keyFile); err != nil || !bytes.Equal(kept, original) {
+		t.Fatal("the plaintext key must stay as it was")
 	}
 
-	// A copy holding another key is never removed.
+	// A copy holding another key is never removed: it may be the only copy of that key.
 	if _, err := Protect(KindDPAPI, nil); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(keyFile, []byte("AGE-SECRET-KEY-1QQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQ\n"), 0o600); err != nil {
+	other, err := age.GenerateX25519Identity()
+	if err != nil {
 		t.Fatal(err)
 	}
-	if err := Unprotect(false); err == nil {
-		t.Fatal("a mismatched copy must not be removed")
+	if err := os.WriteFile(keyFile, []byte(other.String()+"\n"), 0o600); err != nil {
+		t.Fatal(err)
 	}
-	if _, err := os.Stat(keyFile + DPAPIExt); err != nil {
-		t.Fatal("the mismatched copy must survive")
+	// Check the reason, so a copy that merely fails to unlock cannot pass for a detected mismatch.
+	if err := Unprotect(false); err == nil || !strings.Contains(err.Error(), "holds a different identity") {
+		t.Fatalf("Unprotect beside another key = %v, want a mismatch error", err)
+	}
+	s, err := ProtectedCopy()
+	if err != nil || s == nil {
+		t.Fatalf("the mismatched copy must survive: %v", err)
+	}
+	if content, _, err := s.Secret(false); err != nil || !bytes.Equal(content, original) {
+		t.Fatalf("the surviving copy must still unlock to the original key: %v", err)
 	}
 }
 
