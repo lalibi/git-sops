@@ -47,6 +47,14 @@ export async function run(): Promise<void> {
       },
     ],
     [
+      'reads the git-sops version without checking for updates',
+      async () => {
+        await waitFor(() => api.updates.version !== undefined, 'the git-sops version');
+        assert.match(api.updates.version!, /^(\d+\.\d+\.\d+\S*|dev)$/);
+        assert.equal(api.updates.available, undefined, 'checkForUpdates is off in the tests');
+      },
+    ],
+    [
       'seals the worktree',
       async () => {
         assert.equal(await vscode.commands.executeCommand('gitSops.seal', repoPath), true);

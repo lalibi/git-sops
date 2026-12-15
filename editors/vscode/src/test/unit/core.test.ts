@@ -2,6 +2,7 @@ import * as assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
   allowNextLineComment,
+  displayVersion,
   errorMessage,
   formatRemaining,
   isLockedKeyError,
@@ -10,6 +11,8 @@ import {
   looksEncrypted,
   parseScan,
   parseStatus,
+  parseUpdateCheck,
+  parseVersion,
   scanExclusionLine,
   warningLines,
 } from '../../core';
@@ -143,4 +146,32 @@ test('allowNextLineComment follows the language', () => {
   assert.equal(allowNextLineComment('xml', 'web.config'), '<!-- git-sops:allow-next-line -->');
   assert.equal(allowNextLineComment('json', 'appsettings.json'), undefined);
   assert.equal(allowNextLineComment('plaintext', 'notes.txt'), undefined);
+});
+
+test('parseUpdateCheck reads update --check --json', () => {
+  const doc = JSON.stringify({
+    schema_version: 1,
+    installed: 'v0.12.0',
+    latest: 'v0.13.0',
+    update_available: true,
+    release_url: 'https://github.com/lalibi/git-sops/releases/tag/v0.13.0',
+  });
+  assert.deepEqual(parseUpdateCheck(doc), {
+    installed: 'v0.12.0',
+    latest: 'v0.13.0',
+    updateAvailable: true,
+    releaseUrl: 'https://github.com/lalibi/git-sops/releases/tag/v0.13.0',
+  });
+  assert.throws(() => parseUpdateCheck('[INFO] not json'), /did not print a JSON document/);
+  assert.throws(() => parseUpdateCheck('{"schema_version":1,"latest":"v0.13.0"}'), /without installed/);
+});
+
+test('parseVersion and displayVersion read git-sops --version', () => {
+  assert.equal(parseVersion('git-sops version 0.12.0\n'), '0.12.0');
+  assert.equal(parseVersion('git-sops version 0.12.1-0.20261215095829-b23603778051+dirty\n'), '0.12.1-0.20261215095829-b23603778051+dirty');
+  assert.equal(parseVersion('git-sops version dev\n'), 'dev');
+  assert.equal(parseVersion('unexpected'), undefined);
+  assert.equal(displayVersion('v0.13.0'), '0.13.0');
+  assert.equal(displayVersion('0.13.0'), '0.13.0');
+  assert.equal(displayVersion('dev'), 'dev');
 });

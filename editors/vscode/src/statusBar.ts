@@ -1,7 +1,8 @@
 import * as vscode from 'vscode';
-import { formatRemaining } from './core';
+import { displayVersion, formatRemaining } from './core';
 import { fileUriOf } from './decrypted';
 import { Repo, Repositories } from './repos';
+import { Updates } from './updates';
 
 /** Shows whether the current repository's worktree is sealed, and how long a timed unseal has left. */
 export class StatusBar implements vscode.Disposable {
@@ -9,11 +10,15 @@ export class StatusBar implements vscode.Disposable {
   private readonly tick = setInterval(() => this.render(), 30_000);
   private readonly disposables: vscode.Disposable[] = [];
 
-  constructor(private readonly repos: Repositories) {
+  constructor(
+    private readonly repos: Repositories,
+    private readonly updates: Updates,
+  ) {
     this.item.name = 'git-sops';
     this.disposables.push(
       this.item,
       repos.onDidChange(() => this.render()),
+      updates.onDidChange(() => this.render()),
       vscode.window.onDidChangeActiveTextEditor(() => this.render()),
     );
     this.render();
@@ -73,6 +78,14 @@ export class StatusBar implements vscode.Disposable {
       tooltip.appendMarkdown(`\n\n$(warning) ${repo.issues} index problem(s): run \`git-sops status\` to see them.`);
     }
     tooltip.appendMarkdown('\n\nClick to seal or unseal.');
+    const { version, available } = this.updates;
+    if (version) {
+      tooltip.appendMarkdown(`\n\n---\n\ngit-sops ${escape(version)}`);
+      if (available) {
+        tooltip.appendMarkdown(` · [$(cloud-download) ${escape(displayVersion(available.latest))} is available](command:gitSops.update "Update git-sops")`);
+        tooltip.isTrusted = { enabledCommands: ['gitSops.update'] };
+      }
+    }
     item.tooltip = tooltip;
     item.command = { title: 'Seal or Unseal', command: 'gitSops.showActions', arguments: [repo.root] };
     item.accessibilityInformation = { label: `git-sops: ${item.text.replace(/\$\([^)]*\)\s*/g, '')}` };

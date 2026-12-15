@@ -1,18 +1,20 @@
 import * as path from 'node:path';
 import * as vscode from 'vscode';
 import { Cli, CliNotFoundError } from './cli';
-import { errorMessage, isLockedKeyError, isValidDuration, looksEncrypted, warningLines } from './core';
+import { displayVersion, errorMessage, isLockedKeyError, isValidDuration, looksEncrypted, warningLines } from './core';
 import { Decorations } from './decorations';
 import { DecryptedContent, decryptedScheme, decryptedUri, fileUriOf } from './decrypted';
 import { LocalHistory } from './localHistory';
 import { pathKey, Repo, Repositories } from './repos';
 import { SecretScanner } from './scan';
 import { StatusBar } from './statusBar';
+import { Updates } from './updates';
 
 /** Returned from activate, for the integration tests. */
 export interface Api {
   repos: Repositories;
   scanner: SecretScanner;
+  updates: Updates;
   refresh(): Promise<void>;
 }
 
@@ -23,7 +25,8 @@ export function activate(context: vscode.ExtensionContext): Api {
   const decrypted = new DecryptedContent(cli, repos);
   const decorations = new Decorations(repos);
   const history = new LocalHistory(repos, context.workspaceState, log);
-  const actions = new Actions(cli, repos, decrypted, log);
+  const updates = new Updates(cli, context.globalState, log);
+  const actions = new Actions(cli, repos, decrypted, updates, log);
   const scanner = new SecretScanner(cli, repos, log);
   const config = () => vscode.workspace.getConfiguration('gitSops');
 
@@ -70,7 +73,8 @@ export function activate(context: vscode.ExtensionContext): Api {
     decrypted,
     decorations,
     history,
-    new StatusBar(repos),
+    updates,
+    new StatusBar(repos, updates),
     { dispose: () => clearInterval(poll) },
     vscode.window.registerFileDecorationProvider(decorations),
     vscode.workspace.registerTextDocumentContentProvider(decryptedScheme, decrypted),
@@ -113,12 +117,15 @@ export function activate(context: vscode.ExtensionContext): Api {
       return true;
     }),
     command('gitSops.excludeFromScan', (arg?: vscode.Uri) => (arg ? scanner.excludeFromScan(fileUriOf(arg)) : false)),
+    command('gitSops.checkForUpdates', () => updates.checkNow()),
+    command('gitSops.update', () => updates.update()),
     command('gitSops.refresh', () => repos.refresh()),
     command('gitSops.showOutput', () => log.show()),
   );
 
   void repos.refresh().then(() => promptIfSealed(vscode.window.activeTextEditor));
-  return { repos, scanner, refresh: () => repos.refresh() };
+  void updates.start();
+  return { repos, scanner, updates, refresh: () => repos.refresh() };
 }
 
 export function deactivate(): void {}
@@ -147,6 +154,7 @@ class Actions {
     private readonly cli: Cli,
     private readonly repos: Repositories,
     private readonly decrypted: DecryptedContent,
+    private readonly updates: Updates,
     private readonly log: vscode.LogOutputChannel,
   ) {}
 
@@ -277,6 +285,15 @@ class Actions {
       { label: '$(refresh) Refresh', run: () => this.repos.refresh() },
       { label: '$(output) Show Output', run: async () => this.log.show() },
     );
+    const { version, available } = this.updates;
+    if (available) {
+      items.push({
+        label: `$(cloud-download) Update git-sops to ${displayVersion(available.latest)}`,
+        description: version && `you have ${version}`,
+        run: () => this.updates.update(),
+      });
+    }
+    items.push({ label: '$(sync) Check for Updates', description: version && `git-sops ${version}`, run: () => this.updates.checkNow() });
     const state = repo.sealed ? 'sealed' : repo.unsealedUntil ? `unsealed until ${repo.unsealedUntil.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : 'unsealed';
     const picked = await vscode.window.showQuickPick(items, { title: `git-sops: ${repo.name} is ${state}` });
     await picked?.run?.();

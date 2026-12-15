@@ -10,7 +10,7 @@ The extension is not on the Marketplace. Build the package and install it:
 cd editors/vscode
 npm install
 npm run package                                 # writes git-sops-<version>.vsix
-code --install-extension git-sops-0.2.0.vsix    # add --force to reinstall the same version
+code --install-extension git-sops-0.3.0.vsix    # add --force to reinstall the same version
 ```
 
 Cursor and VSCodium install the same file. Installing from a VSIX does not update automatically: build and install again after a change.
@@ -29,6 +29,7 @@ It needs `git-sops` on `PATH`, or its full path in the user setting `gitSops.pat
 | Locked key | When your passphrase-protected key is locked, it offers to run `git-sops key unlock` in a terminal and then retries. |
 | Local History | Offers once per workspace to add protected files to `workbench.localHistory.exclude` and keeps that list current. |
 | Secret scan | Runs `git-sops scan` in the background, below normal priority, and shows likely secrets in files git-sops does not protect in the Problems panel. Saving a file rescans it; the whole repository is rescanned at most every 10 minutes, reading only changed files. Quick fixes: **Protect with git-sops**, **Allow this value** (adds a `git-sops:allow-next-line` comment where the language has comments) and **Don't scan** (adds the file to `.gitattributes`). **git-sops: Scan for Unprotected Secrets** scans now. Needs a git-sops release with `scan`; with an older one, scanning stays off. |
+| Version and updates | The status bar tooltip and the actions menu show the installed git-sops version. Once a day it runs `git-sops update --check`, and when a newer release exists it offers **Update** (runs `git-sops update`), **Release Notes** or **Skip This Version**. **git-sops: Check for Updates** checks now. Needs a git-sops release with `update --check`. |
 
 Seal state changes made in a terminal show up within a second.
 
@@ -41,6 +42,7 @@ It never unseals on its own. A sealed worktree is meant to keep plaintext away f
 - **Hot exit.** Unsaved changes to an unsealed protected file are backed up to disk when you close VS Code. Save or discard them before you seal.
 - **Sealing with unsaved changes.** The extension asks you to save first. An unsaved editor holds plaintext, and saving it after the seal would write that plaintext back.
 - **Antivirus.** Sealing rewrites many files at once. Behavior-based antivirus has flagged the background seal timer before. A seal that the extension starts runs as a child of VS Code, but no antivirus behavior is guaranteed.
+- **Update checks ask GitHub.** The daily check sends one request to the GitHub API for the latest git-sops release. Turn it off with `gitSops.checkForUpdates`. **Update** replaces the executable `gitSops.path` points to, so leave it to your package manager if one installed git-sops.
 
 ## Settings
 
@@ -53,6 +55,7 @@ It never unseals on its own. A sealed worktree is meant to keep plaintext away f
 | `gitSops.refreshInterval` | `60` | Seconds between seal-state checks while the window has focus; `0` turns them off. |
 | `gitSops.scan.enabled` | `true` | Scan for likely secrets in the background. |
 | `gitSops.scan.minConfidence` | `medium` | `high`: known credential formats only. `medium`: also values assigned to names such as `password`. `low`: also random-looking strings, which is noisy. |
+| `gitSops.checkForUpdates` | `true` | Check once a day for a newer git-sops release and offer to install it. |
 
 ## Development
 

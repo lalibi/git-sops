@@ -2,7 +2,7 @@
   "name": "git-sops",
   "displayName": "git-sops",
   "description": "Seal state, seal and unseal commands, and read-only decrypted views for repositories protected by git-sops",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "publisher": "lalibi",
   "license": "MIT",
   "icon": "images/icon.png",
@@ -101,6 +101,17 @@
         "category": "git-sops"
       },
       {
+        "command": "gitSops.checkForUpdates",
+        "title": "Check for Updates",
+        "category": "git-sops"
+      },
+      {
+        "command": "gitSops.update",
+        "title": "Update git-sops",
+        "category": "git-sops",
+        "icon": "$(cloud-download)"
+      },
+      {
         "command": "gitSops.refresh",
         "title": "Refresh",
         "category": "git-sops",
@@ -157,6 +168,10 @@
         {
           "command": "gitSops.excludeFromScan",
           "when": "false"
+        },
+        {
+          "command": "gitSops.update",
+          "when": "gitSops.updateAvailable"
         }
       ],
       "explorer/context": [
@@ -273,6 +288,12 @@
           "default": 60,
           "minimum": 0,
           "markdownDescription": "Seconds between checks of the seal state while the window has focus; `0` turns them off. Changes made through the extension and a timed unseal's deadline are picked up at once."
+        },
+        "gitSops.checkForUpdates": {
+          "type": "boolean",
+          "default": true,
+          "scope": "application",
+          "markdownDescription": "Once a day, ask GitHub whether a newer git-sops release exists (`git-sops update --check`) and offer to install it."
         }
       }
     }

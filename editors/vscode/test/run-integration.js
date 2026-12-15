@@ -37,6 +37,7 @@ async function main() {
     'gitSops.refreshInterval': 0, // only watchers, commands and deadlines refresh
     'gitSops.promptOnSealedFile': false,
     'gitSops.localHistoryExclusion': 'never',
+    'gitSops.checkForUpdates': false, // the tests never ask GitHub
     'security.workspace.trust.enabled': false,
   };
   if (cli !== 'git-sops') {

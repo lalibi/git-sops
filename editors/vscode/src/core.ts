@@ -129,6 +129,42 @@ export interface ScanFinding {
   redacted: string;
 }
 
+export interface UpdateCheck {
+  installed: string;
+  latest: string;
+  updateAvailable: boolean;
+  releaseUrl: string;
+}
+
+/** Parses `git-sops update --check --json`. */
+export function parseUpdateCheck(stdout: string): UpdateCheck {
+  let doc: unknown;
+  try {
+    doc = JSON.parse(stdout);
+  } catch {
+    throw new Error('git-sops update --check --json did not print a JSON document');
+  }
+  if (!isObject(doc) || typeof doc.installed !== 'string' || typeof doc.latest !== 'string' || typeof doc.update_available !== 'boolean') {
+    throw new Error('git-sops update --check --json printed a document without installed, latest and update_available');
+  }
+  return {
+    installed: doc.installed,
+    latest: doc.latest,
+    updateAvailable: doc.update_available,
+    releaseUrl: typeof doc.release_url === 'string' ? doc.release_url : '',
+  };
+}
+
+/** The version in `git-sops --version` output, such as 0.12.0. */
+export function parseVersion(output: string): string | undefined {
+  return /\bversion\s+(\S+)/.exec(output)?.[1];
+}
+
+/** A version as people read it: 0.12.0 rather than v0.12.0. */
+export function displayVersion(version: string): string {
+  return version.replace(/^v(?=\d)/, '');
+}
+
 export function parseScan(stdout: string): { root: string; findings: ScanFinding[] } {
   let doc: unknown;
   try {
