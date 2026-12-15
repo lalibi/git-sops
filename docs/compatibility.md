@@ -22,6 +22,7 @@ A repository and a clone set up by an earlier release keep working after you upd
 
 - **Build hook.** A committed `Directory.Build.targets` runs `git-sops unseal --if-sealed --quiet`, and `-p:GitSopsUnseal=false` skips it.
 - **Settings.** `git-sops.worktreeDefault`, `git-sops.unsealReminder`, and `git-sops.buildHook`, which records that you declined the build hook.
+- **Scan exclusions.** The `git-sops-scan` attribute, where `-git-sops-scan` skips a path, and the `git-sops:allow` and `git-sops:allow-next-line` markers in files.
 
 A release that changes the `.sops.yaml` format gives it a new header. Older releases treat a header they do not know as a hand-written policy and refuse to edit it rather than overwrite it. Update collaborators and CI before you commit a policy in a new format; the release notes say when one arrives. See [`.sops.yaml`](policies.md#sopsyaml-deciding-which-age-recipients-can-encryptdecrypt).
 
@@ -58,7 +59,7 @@ Human-readable output is for people: wording, colour and layout can change in an
 | Code | Meaning |
 | --- | --- |
 | `0` | Success |
-| `1` | The command failed, or found what it checks for: `status` (index problems), `check` (something required is broken), `review` (plaintext in the range, or with `--strict` any access change), `verify` (the staged files fail its check) and the merge driver (a conflict) |
+| `1` | The command failed, or found what it checks for: `status` (index problems), `check` (something required is broken), `review` (plaintext in the range, or with `--strict` any access change), `verify` (the staged files fail its check), `scan` (a likely secret) and the merge driver (a conflict) |
 | `2` | `join` generated a new identity that cannot decrypt the repository yet |
 | `130` | Cancelled at a prompt |
 
@@ -66,7 +67,7 @@ Human-readable output is for people: wording, colour and layout can change in an
 
 ### JSON output
 
-`status`, `check`, `access` and `review` print one JSON document with `--json`. Its first field is `schema_version`, currently `1`. [Scripts and CI](operations.md#scripts-and-ci) lists the fields.
+`status`, `check`, `access`, `review` and `scan` print one JSON document with `--json`. Its first field is `schema_version`, currently `1`. [Scripts and CI](operations.md#scripts-and-ci) lists the fields. Which values `scan` reports can change in any release as its rules improve; its fields follow the rules below.
 
 - New fields can appear in any release. Ignore fields you do not know.
 - Within one `schema_version`, a field keeps its name, type and meaning. Removing, renaming or redefining a field raises `schema_version`, and the release notes say so.

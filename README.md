@@ -83,12 +83,13 @@ git-sops build-hook             # .NET: unseal before each build, so F5 just wor
 
 ## Security and operations
 
-Structured SOPS files expose field names. Paths, commit messages, public recipients and earlier versions remain visible in Git. A trusted checkout can contain plaintext in files, diffs and build output. Review the policy and run `git-sops verify` in CI if you rely on it for contributor changes. For a pull request, `git-sops review <base>` lists added and removed recipients, rule changes and files that lost protection. It fails if any commit in the range wrote plaintext to a protected path. Add `--strict` to also fail on any access change. `status`, `check`, `access` and `review` print JSON with `--json`. [Security model and reporting](SECURITY.md)
+Structured SOPS files expose field names. Paths, commit messages, public recipients and earlier versions remain visible in Git. A trusted checkout can contain plaintext in files, diffs and build output. Review the policy and run `git-sops verify` in CI if you rely on it for contributor changes. For a pull request, `git-sops review <base>` lists added and removed recipients, rule changes and files that lost protection. It fails if any commit in the range wrote plaintext to a protected path. Add `--strict` to also fail on any access change. `git-sops scan` looks for likely secrets, such as tokens, private keys and values assigned to `password` or `api_key`, in files git-sops does not protect. `status`, `check`, `access`, `review` and `scan` print JSON with `--json`. [Security model and reporting](SECURITY.md)
 
 | Task | Guide |
 | --- | --- |
 | Select paths, assign groups or inspect file formats | [Paths and recipients](docs/policies.md) |
 | Move machines, grant or revoke access, use worktrees or troubleshoot filters | [Working with an encrypted repository](docs/operations.md) |
+| Find secrets in files that are not protected | [Finding secrets outside protected files](docs/operations.md#finding-secrets-outside-protected-files) |
 | Keep your age key encrypted at rest (DPAPI, passphrase, hardware) | [Protecting your age identity](docs/key-protection.md) |
 | Keep protected files encrypted on disk, and unseal them only while you work | [Sealed worktrees](docs/sealed-worktrees.md) |
 | Migrate git-crypt files or rewrite an existing history | [Migration and recovery](docs/migration.md) |

@@ -74,6 +74,7 @@ func newRootCommand() *cobra.Command {
 		newReviewCommand(&opts),
 		newBuildHookCommand(&opts),
 		newStatusCommand(&opts),
+		newScanCommand(&opts),
 		newInstallSopsCommand(),
 		newUpdateCommand(),
 		newDecryptCommand(),

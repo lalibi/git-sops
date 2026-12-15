@@ -254,6 +254,34 @@ Only complete rules can be removed. If `secrets/` is protected, `unprotect secre
 
 This is useful for public defaults, example files, or configuration that now references an external secret store. It is not a way to revoke access to previously disclosed secrets.
 
+## Finding secrets outside protected files
+
+`git-sops scan` reads the tracked files and the untracked files Git does not ignore, skips the ones git-sops protects, and reports values that look like secrets. It prints where each one is and the first few characters, never the whole value.
+
+```text
+git-sops scan                              # the whole worktree
+git-sops scan config/ appsettings.json     # some files or directories
+git-sops scan --min-confidence low         # also long random-looking strings
+```
+
+| Confidence | What it finds |
+| --- | --- |
+| `high` | Credentials in a published format: age secret keys, private keys, GitHub, GitLab, AWS, Slack, Stripe, Google, Anthropic, OpenAI and npm tokens |
+| `medium` (default) | Values assigned to names such as `password`, `secret`, `token` or `api_key`, in code, JSON, YAML, `.env`, INI, XML and connection strings; JSON Web Tokens; passwords in URLs |
+| `low` | Long strings that look randomly generated |
+
+A password a person chose, such as `hunter2`, is found by its name, not by how random it looks. Names that hold something else are left out, such as `TokenUrl`, `PasswordLength` or `secretName`, and so are values that are references or placeholders, such as `${DB_PASSWORD}`, `{{ .Values.password }}` or `changeme`. In code, only quoted values count. In test files and fixtures, `medium` findings are reported as `low`, because they are usually sample data. An age secret key counts only when its checksum is valid, so placeholders such as `AGE-SECRET-KEY-1QQQ…` are not reported.
+
+To silence a finding:
+
+- put `git-sops:allow` on the line, or `git-sops:allow-next-line` in a comment on the line above;
+- add `<path> -git-sops-scan` to `.gitattributes` to skip a file or pattern;
+- protect the file with `git-sops protect <path>`. If it was committed before, its plaintext stays in history: change the secret if it was pushed.
+
+Binary files, files over 1 MiB, lockfiles, minified files and source maps are skipped. Results are cached per file in `<git-dir>/git-sops/scan-cache.json`, which holds only the shortened values, so a repeated scan reads only files whose size or modification time changed. `--no-cache` reads everything again.
+
+`scan` exits with 1 when it finds something at or above `--min-confidence`. The [VS Code extension](../editors/vscode/README.md) runs it in the background and shows the findings in the Problems panel.
+
 ## Git worktrees
 
 The design avoids storing repository encryption state in a fixed `.git/git-crypt`-style directory.
@@ -298,7 +326,7 @@ When walking a directory, files that are not SOPS ciphertext are left alone. Onl
 
 ## Scripts and CI
 
-`status`, `check`, `access` and `review` accept `--json`. Standard output then carries one JSON document, and the usual report goes to standard error, so CI logs still show it. Exit codes stay the same: `status` exits with 1 when the index has problems, `check` when something required is broken, and `review` when it finds plaintext (or, with `--strict`, any access change).
+`status`, `check`, `access`, `review` and `scan` accept `--json`. Standard output then carries one JSON document, and the usual report goes to standard error, so CI logs still show it. Exit codes stay the same: `status` exits with 1 when the index has problems, `check` when something required is broken, `review` when it finds plaintext (or, with `--strict`, any access change), and `scan` when it finds a likely secret.
 
 Every document starts with `"schema_version": 1`. New fields can appear in any release, so ignore fields you do not know. A field is removed, renamed or changes meaning only together with a new `schema_version`. Check the number if your script depends on the exact shape. See [Compatibility](compatibility.md).
 
@@ -313,6 +341,7 @@ git-sops review --json --strict "$BASE_SHA" > review.json
 | `check` | `ok`, `warnings`, `repository`, and `checks[]` with `section`, `status` (`ok`, `warn`, `fail` or `info`), `label`, `value` and `details` |
 | `access` | `managed`, `files`, and `recipients[]` with `recipient`, `name`, `groups` and `files`. Given a recipient: `recipient`, `rules[]` and `accessible_files` |
 | `review` | `base`, `head`, `changed`, `recipients_added`, `recipients_removed`, `rules_added`, `rules_removed`, `rules_reassigned`, `no_longer_protected`, `newly_protected`, `versions_checked`, and `plaintext[]` with `path` and `blob` |
+| `scan` | `root`, `scanned`, `protected`, `skipped`, and `findings[]` with `path`, `line`, `column`, `end_column` (UTF-16 units from 1, as editors count), `rule`, `confidence` (`low`, `medium` or `high`), `description` and `redacted` |
 
 ## Recovery and troubleshooting
 
