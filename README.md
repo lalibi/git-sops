@@ -10,7 +10,7 @@ Download a binary for your platform from the [releases page](https://github.com/
 go install github.com/lalibi/git-sops/cmd/git-sops@latest
 ```
 
-Run `git-sops update` from any directory to install the latest stable GitHub release at the path of the running executable. The updater verifies the archive's SHA-256 before replacing the binary. It skips the download when your installed version is equal to or newer than the release. An unversioned build can update directly to the stable release. On Windows the previous executable stays beside the new one as `<executable>.git-sops-old`.
+Run `git-sops update` from any directory to install the latest stable GitHub release at the path of the running executable. The updater verifies the archive's SHA-256 before replacing the binary. It skips the download when your installed version is equal to or newer than the release. An unversioned build can update directly to the stable release. On Windows the previous executable stays beside the new one as `<executable>.git-sops-old`. `git-sops update --check` only reports whether a newer release exists, and exits with 1 if it does.
 
 You need Git 2.55 or newer for config-based hooks, and a SOPS executable. If you manage SOPS separately, put it on your `PATH`. Otherwise run `git-sops install-sops`. Use `git-sops check` to see which executable and age identity this clone uses.
 
@@ -83,7 +83,7 @@ git-sops build-hook             # .NET: unseal before each build, so F5 just wor
 
 ## Security and operations
 
-Structured SOPS files expose field names. Paths, commit messages, public recipients and earlier versions remain visible in Git. A trusted checkout can contain plaintext in files, diffs and build output. Review the policy and run `git-sops verify` in CI if you rely on it for contributor changes. For a pull request, `git-sops review <base>` lists added and removed recipients, rule changes and files that lost protection. It fails if any commit in the range wrote plaintext to a protected path. Add `--strict` to also fail on any access change. `git-sops scan` looks for likely secrets, such as tokens, private keys and values assigned to `password` or `api_key`, in files git-sops does not protect. `status`, `check`, `access`, `review` and `scan` print JSON with `--json`. [Security model and reporting](SECURITY.md)
+Structured SOPS files expose field names. Paths, commit messages, public recipients and earlier versions remain visible in Git. A trusted checkout can contain plaintext in files, diffs and build output. Review the policy and run `git-sops verify` in CI if you rely on it for contributor changes. For a pull request, `git-sops review <base>` lists added and removed recipients, rule changes and files that lost protection. It fails if any commit in the range wrote plaintext to a protected path. Add `--strict` to also fail on any access change. `git-sops scan` looks for likely secrets, such as tokens, private keys and values assigned to `password` or `api_key`, in files git-sops does not protect. `status`, `check`, `access`, `review`, `scan` and `update --check` print JSON with `--json`. [Security model and reporting](SECURITY.md)
 
 | Task | Guide |
 | --- | --- |

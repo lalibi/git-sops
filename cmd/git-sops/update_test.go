@@ -17,6 +17,7 @@ import (
 	"testing"
 
 	"github.com/lalibi/git-sops/internal/ghrelease"
+	"golang.org/x/mod/semver"
 )
 
 func updateArchive(t *testing.T, zipFormat bool, entry string) []byte {
@@ -172,5 +173,58 @@ func TestUpdateExecutable(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestCheckUpdate(t *testing.T) {
+	client := &http.Client{Transport: updateTransport(func(req *http.Request) (*http.Response, error) {
+		if req.URL.String() != "https://api.github.com/repos/lalibi/git-sops/releases/latest" {
+			return nil, fmt.Errorf("unexpected request %s", req.URL)
+		}
+		body, _ := json.Marshal(ghrelease.Release{Tag: "v0.10.0", URL: "https://github.com/lalibi/git-sops/releases/tag/v0.10.0"})
+		return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(bytes.NewReader(body))}, nil
+	})}
+	for current, want := range map[string]bool{
+		"v0.9.9":        true,
+		"v0.10.0-rc.1":  true,
+		"dev":           true,
+		"v0.10.0":       false,
+		"v0.10.0+dirty": false,
+		// go build between tags: a pseudo-version for the commit after v0.10.0.
+		"v0.10.1-0.20261215095829-b23603778051+dirty": false,
+		"v1.0.0": false,
+	} {
+		got, err := checkUpdate(t.Context(), client, current)
+		if err != nil || got.UpdateAvailable != want || got.Installed != current || got.Latest != "v0.10.0" ||
+			got.ReleaseURL != "https://github.com/lalibi/git-sops/releases/tag/v0.10.0" {
+			t.Errorf("checkUpdate(%s) = %+v, %v; want update_available %v", current, got, err, want)
+		}
+	}
+
+	doc, err := encodeJSON(updateCheck{Installed: "v0.9.9", Latest: "v0.10.0", UpdateAvailable: true, ReleaseURL: "https://example.test"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var fields map[string]any
+	if err := json.Unmarshal(doc, &fields); err != nil {
+		t.Fatal(err)
+	}
+	for _, key := range []string{"schema_version", "installed", "latest", "update_available", "release_url"} {
+		if _, ok := fields[key]; !ok {
+			t.Errorf("update --check --json lacks %s: %s", key, doc)
+		}
+	}
+}
+
+func TestInstalledVersion(t *testing.T) {
+	saved := version
+	t.Cleanup(func() { version = saved })
+	version = "0.12.0" // as the release build sets it
+	if got := installedVersion(); got != "v0.12.0" {
+		t.Fatalf("installedVersion() = %q, want v0.12.0", got)
+	}
+	version = "dev"
+	if got := installedVersion(); got != "dev" && !semver.IsValid(got) {
+		t.Fatalf("installedVersion() = %q, want dev or a module version", got)
 	}
 }

@@ -24,6 +24,7 @@ type Asset struct {
 
 type Release struct {
 	Tag        string  `json:"tag_name"`
+	URL        string  `json:"html_url"`
 	Prerelease bool    `json:"prerelease"`
 	Draft      bool    `json:"draft"`
 	Assets     []Asset `json:"assets"`

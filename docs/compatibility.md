@@ -59,7 +59,7 @@ Human-readable output is for people: wording, colour and layout can change in an
 | Code | Meaning |
 | --- | --- |
 | `0` | Success |
-| `1` | The command failed, or found what it checks for: `status` (index problems), `check` (something required is broken), `review` (plaintext in the range, or with `--strict` any access change), `verify` (the staged files fail its check), `scan` (a likely secret) and the merge driver (a conflict) |
+| `1` | The command failed, or found what it checks for: `status` (index problems), `check` (something required is broken), `review` (plaintext in the range, or with `--strict` any access change), `verify` (the staged files fail its check), `scan` (a likely secret), `update --check` (a newer release) and the merge driver (a conflict) |
 | `2` | `join` generated a new identity that cannot decrypt the repository yet |
 | `130` | Cancelled at a prompt |
 
@@ -67,7 +67,7 @@ Human-readable output is for people: wording, colour and layout can change in an
 
 ### JSON output
 
-`status`, `check`, `access`, `review` and `scan` print one JSON document with `--json`. Its first field is `schema_version`, currently `1`. [Scripts and CI](operations.md#scripts-and-ci) lists the fields. Which values `scan` reports can change in any release as its rules improve; its fields follow the rules below.
+`status`, `check`, `access`, `review`, `scan` and `update --check` print one JSON document with `--json`. Its first field is `schema_version`, currently `1`. [Scripts and CI](operations.md#scripts-and-ci) lists the fields. Which values `scan` reports can change in any release as its rules improve; its fields follow the rules below.
 
 - New fields can appear in any release. Ignore fields you do not know.
 - Within one `schema_version`, a field keeps its name, type and meaning. Removing, renaming or redefining a field raises `schema_version`, and the release notes say so.

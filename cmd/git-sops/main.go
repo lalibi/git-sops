@@ -45,7 +45,7 @@ func newRootCommand() *cobra.Command {
 	root := &cobra.Command{
 		Use:           "git-sops",
 		Short:         "Transparent SOPS + age encryption for Git repositories",
-		Version:       version,
+		Version:       strings.TrimPrefix(installedVersion(), "v"),
 		SilenceUsage:  true,
 		SilenceErrors: true,
 	}

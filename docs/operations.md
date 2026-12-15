@@ -326,7 +326,7 @@ When walking a directory, files that are not SOPS ciphertext are left alone. Onl
 
 ## Scripts and CI
 
-`status`, `check`, `access`, `review` and `scan` accept `--json`. Standard output then carries one JSON document, and the usual report goes to standard error, so CI logs still show it. Exit codes stay the same: `status` exits with 1 when the index has problems, `check` when something required is broken, `review` when it finds plaintext (or, with `--strict`, any access change), and `scan` when it finds a likely secret.
+`status`, `check`, `access`, `review`, `scan` and `update --check` accept `--json`. Standard output then carries one JSON document, and the usual report goes to standard error, so CI logs still show it. Exit codes stay the same: `status` exits with 1 when the index has problems, `check` when something required is broken, `review` when it finds plaintext (or, with `--strict`, any access change), `scan` when it finds a likely secret, and `update --check` when a newer release exists.
 
 Every document starts with `"schema_version": 1`. New fields can appear in any release, so ignore fields you do not know. A field is removed, renamed or changes meaning only together with a new `schema_version`. Check the number if your script depends on the exact shape. See [Compatibility](compatibility.md).
 
@@ -342,6 +342,7 @@ git-sops review --json --strict "$BASE_SHA" > review.json
 | `access` | `managed`, `files`, and `recipients[]` with `recipient`, `name`, `groups` and `files`. Given a recipient: `recipient`, `rules[]` and `accessible_files` |
 | `review` | `base`, `head`, `changed`, `recipients_added`, `recipients_removed`, `rules_added`, `rules_removed`, `rules_reassigned`, `no_longer_protected`, `newly_protected`, `versions_checked`, and `plaintext[]` with `path` and `blob` |
 | `scan` | `root`, `scanned`, `protected`, `skipped`, and `findings[]` with `path`, `line`, `column`, `end_column` (UTF-16 units from 1, as editors count), `rule`, `confidence` (`low`, `medium` or `high`), `description` and `redacted` |
+| `update --check` | `installed` (`dev` for a build without a version), `latest`, `update_available` and `release_url` |
 
 ## Recovery and troubleshooting
 
