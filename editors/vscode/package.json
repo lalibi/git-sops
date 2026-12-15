@@ -1,0 +1,295 @@
+{
+  "name": "git-sops",
+  "displayName": "git-sops",
+  "description": "Seal state, seal and unseal commands, and read-only decrypted views for repositories protected by git-sops",
+  "version": "0.2.0",
+  "publisher": "lalibi",
+  "license": "MIT",
+  "icon": "images/icon.png",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/lalibi/git-sops",
+    "directory": "editors/vscode"
+  },
+  "engines": {
+    "vscode": "^1.90.0"
+  },
+  "categories": [
+    "Other"
+  ],
+  "keywords": [
+    "sops",
+    "age",
+    "secrets",
+    "encryption"
+  ],
+  "main": "./out/extension.js",
+  "extensionKind": [
+    "workspace"
+  ],
+  "activationEvents": [
+    "workspaceContains:**/.sops.yaml"
+  ],
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": false,
+      "description": "git-sops runs Git and SOPS in the repository, so it stays off until you trust the folder."
+    },
+    "virtualWorkspaces": false
+  },
+  "contributes": {
+    "commands": [
+      {
+        "command": "gitSops.seal",
+        "title": "Seal Worktree",
+        "category": "git-sops",
+        "icon": "$(lock)"
+      },
+      {
+        "command": "gitSops.unseal",
+        "title": "Unseal Worktree",
+        "category": "git-sops",
+        "icon": "$(unlock)"
+      },
+      {
+        "command": "gitSops.unsealFor",
+        "title": "Unseal Worktree For…",
+        "category": "git-sops"
+      },
+      {
+        "command": "gitSops.sealFile",
+        "title": "Seal File",
+        "category": "git-sops",
+        "icon": "$(lock)"
+      },
+      {
+        "command": "gitSops.unsealFile",
+        "title": "Unseal File",
+        "category": "git-sops",
+        "icon": "$(unlock)"
+      },
+      {
+        "command": "gitSops.openDecrypted",
+        "title": "Open Decrypted (Read-Only)",
+        "category": "git-sops",
+        "icon": "$(eye)"
+      },
+      {
+        "command": "gitSops.excludeFromLocalHistory",
+        "title": "Exclude Protected Files from Local History",
+        "category": "git-sops"
+      },
+      {
+        "command": "gitSops.showActions",
+        "title": "Seal or Unseal…",
+        "category": "git-sops"
+      },
+      {
+        "command": "gitSops.scan",
+        "title": "Scan for Unprotected Secrets",
+        "category": "git-sops",
+        "icon": "$(search)"
+      },
+      {
+        "command": "gitSops.protectFile",
+        "title": "Protect with git-sops",
+        "category": "git-sops"
+      },
+      {
+        "command": "gitSops.excludeFromScan",
+        "title": "Don't Scan This File",
+        "category": "git-sops"
+      },
+      {
+        "command": "gitSops.refresh",
+        "title": "Refresh",
+        "category": "git-sops",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "gitSops.showOutput",
+        "title": "Show Output",
+        "category": "git-sops"
+      }
+    ],
+    "menus": {
+      "commandPalette": [
+        {
+          "command": "gitSops.seal",
+          "when": "gitSops.active"
+        },
+        {
+          "command": "gitSops.unseal",
+          "when": "gitSops.active"
+        },
+        {
+          "command": "gitSops.unsealFor",
+          "when": "gitSops.active"
+        },
+        {
+          "command": "gitSops.sealFile",
+          "when": "gitSops.active"
+        },
+        {
+          "command": "gitSops.unsealFile",
+          "when": "gitSops.active"
+        },
+        {
+          "command": "gitSops.openDecrypted",
+          "when": "gitSops.active"
+        },
+        {
+          "command": "gitSops.excludeFromLocalHistory",
+          "when": "gitSops.active"
+        },
+        {
+          "command": "gitSops.showActions",
+          "when": "gitSops.active"
+        },
+        {
+          "command": "gitSops.scan",
+          "when": "gitSops.active"
+        },
+        {
+          "command": "gitSops.protectFile",
+          "when": "gitSops.active && resourceScheme == file && resourcePath not in gitSops.sealedFiles && resourcePath not in gitSops.unsealedFiles"
+        },
+        {
+          "command": "gitSops.excludeFromScan",
+          "when": "false"
+        }
+      ],
+      "explorer/context": [
+        {
+          "command": "gitSops.openDecrypted",
+          "when": "resourcePath in gitSops.sealedFiles",
+          "group": "7_gitSops@1"
+        },
+        {
+          "command": "gitSops.unsealFile",
+          "when": "resourcePath in gitSops.sealedFiles",
+          "group": "7_gitSops@2"
+        },
+        {
+          "command": "gitSops.sealFile",
+          "when": "resourcePath in gitSops.unsealedFiles",
+          "group": "7_gitSops@2"
+        },
+        {
+          "command": "gitSops.protectFile",
+          "when": "gitSops.active && !explorerResourceIsRoot && resourcePath not in gitSops.sealedFiles && resourcePath not in gitSops.unsealedFiles",
+          "group": "7_gitSops@3"
+        }
+      ],
+      "editor/title/context": [
+        {
+          "command": "gitSops.openDecrypted",
+          "when": "resourceScheme == file && resourcePath in gitSops.sealedFiles",
+          "group": "7_gitSops@1"
+        },
+        {
+          "command": "gitSops.unsealFile",
+          "when": "resourceScheme == file && resourcePath in gitSops.sealedFiles",
+          "group": "7_gitSops@2"
+        },
+        {
+          "command": "gitSops.sealFile",
+          "when": "resourceScheme == file && resourcePath in gitSops.unsealedFiles",
+          "group": "7_gitSops@2"
+        }
+      ],
+      "editor/title": [
+        {
+          "command": "gitSops.openDecrypted",
+          "when": "resourceScheme == file && resourcePath in gitSops.sealedFiles",
+          "group": "navigation"
+        }
+      ]
+    },
+    "configuration": {
+      "title": "git-sops",
+      "properties": {
+        "gitSops.path": {
+          "type": "string",
+          "default": "",
+          "scope": "machine",
+          "markdownDescription": "Path to the `git-sops` executable. Leave empty to use `git-sops` from `PATH`. A workspace cannot set this, so a cloned repository cannot point it at a program of its own."
+        },
+        "gitSops.unsealDurations": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^([0-9]+(\\.[0-9]+)?(h|m|s))+$"
+          },
+          "default": [
+            "1h",
+            "4h",
+            "8h"
+          ],
+          "markdownDescription": "Durations offered by **Unseal Worktree For…**, in the form `git-sops unseal --for` accepts (`30m`, `4h`, `1h30m`)."
+        },
+        "gitSops.promptOnSealedFile": {
+          "type": "boolean",
+          "default": true,
+          "description": "Offer to open a decrypted view or unseal the file when you open a protected file that holds ciphertext."
+        },
+        "gitSops.localHistoryExclusion": {
+          "type": "string",
+          "enum": [
+            "ask",
+            "always",
+            "never"
+          ],
+          "enumDescriptions": [
+            "Ask once per workspace before adding protected files to workbench.localHistory.exclude.",
+            "Keep protected files in workbench.localHistory.exclude without asking.",
+            "Never change workbench.localHistory.exclude."
+          ],
+          "default": "ask",
+          "markdownDescription": "VS Code's Local History saves a copy of a file each time you save it, so saving a protected file keeps its plaintext under your user data folder. This setting controls whether git-sops adds protected files to `#workbench.localHistory.exclude#`."
+        },
+        "gitSops.scan.enabled": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "Run `git-sops scan` in the background, at low priority, and show likely secrets in files git-sops does not protect in the Problems panel. Saving a file rescans it."
+        },
+        "gitSops.scan.minConfidence": {
+          "type": "string",
+          "enum": [
+            "low",
+            "medium",
+            "high"
+          ],
+          "enumDescriptions": [
+            "Also long strings that look randomly generated. Noisy.",
+            "Values assigned to names such as password, secret or api_key, tokens and passwords in URLs, plus everything high.",
+            "Only credentials in a known format: age, GitHub, AWS, Slack, Stripe, Google, Anthropic, OpenAI and npm keys, and private keys."
+          ],
+          "default": "medium",
+          "description": "The lowest confidence of finding to show."
+        },
+        "gitSops.refreshInterval": {
+          "type": "number",
+          "default": 60,
+          "minimum": 0,
+          "markdownDescription": "Seconds between checks of the seal state while the window has focus; `0` turns them off. Changes made through the extension and a timed unseal's deadline are picked up at once."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "vscode:prepublish": "npm run compile",
+    "compile": "tsc -p ./",
+    "watch": "tsc -watch -p ./",
+    "test": "npm run compile && node --test \"out/test/unit/**/*.test.js\"",
+    "test:integration": "npm run compile && node test/run-integration.js",
+    "package": "vsce package"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "@types/vscode": "~1.90.0",
+    "@vscode/test-electron": "^3.1.0",
+    "@vscode/vsce": "^4.1.1",
+    "typescript": "^7.0.2"
+  }
+}

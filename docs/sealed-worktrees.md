@@ -43,6 +43,10 @@ git-sops status                       # the last lines show the worktree state
 
 `edit` uses `GIT_SOPS_EDITOR`, or Git's editor if that is unset. The editor must wait until you close the file. An editor that returns immediately leaves the file unsealed, and git-sops tells you to seal it yourself.
 
+**VS Code keeps copies of saved files.** Its Local History stores a copy each time you save, under your user data folder (`%APPDATA%\Code\User\History` on Windows). For a protected file that copy is plaintext, and it stays after you seal. Add protected files to `workbench.localHistory.exclude`, or let the extension do it.
+
+The [VS Code extension](../editors/vscode/README.md) shows the seal state in the status bar, seals and unseals from the Explorer, and opens a protected file decrypted without writing plaintext to disk. Install it from a VSIX you build; it is not on the Marketplace.
+
 ## Running .NET apps without code changes (F5)
 
 An app that reads `appsettings.Development.json` from disk needs plaintext while it runs. In a sealed worktree, the build hook unseals before every build:
