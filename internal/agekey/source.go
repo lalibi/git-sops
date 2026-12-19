@@ -66,6 +66,29 @@ func (s *Source) resolve() ([]string, error) {
 	return append(env, "SOPS_AGE_KEY="+string(content)), nil
 }
 
+// AsksPerDecryption reports whether SOPS may need a person or a device for every decryption: an
+// age plugin identity, such as a YubiKey that wants a touch or PIN, or a key that
+// SOPS_AGE_KEY_CMD supplies. Decryptions must then run one at a time, so prompts never overlap.
+// SOPS reads every source it finds, so all of them count.
+func AsksPerDecryption() bool {
+	if os.Getenv("SOPS_AGE_KEY_CMD") != "" || strings.Contains(os.Getenv("SOPS_AGE_KEY"), pluginPrefix) {
+		return true
+	}
+	st, err := Locate()
+	if err != nil {
+		return true // unknown: stay on the safe side
+	}
+	switch st.Kind {
+	case KindPlugin:
+		return true
+	case KindPlaintext:
+		// A plaintext file can hold plugin stubs next to secret keys.
+		data, err := os.ReadFile(st.Path)
+		return err != nil || strings.Contains(string(data), pluginPrefix)
+	}
+	return false
+}
+
 // withoutVars returns env without the named variables, matched case-insensitively as Windows does.
 func withoutVars(env []string, names ...string) []string {
 	return slices.DeleteFunc(slices.Clone(env), func(kv string) bool {

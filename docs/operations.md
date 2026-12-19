@@ -434,3 +434,7 @@ git config --local --unset filter.sops.process
 ### Git waits on SOPS, then reports that it was stopped
 
 Each SOPS run is stopped after 5 minutes, so a SOPS waiting for a hardware key or a prompt nobody can see does not freeze Git or your IDE. Set `GIT_SOPS_TIMEOUT` to a Go duration such as `15m` to allow longer, or to `0` to turn the limit off.
+
+### Seal and unseal run several SOPS processes at once
+
+Starting SOPS takes far longer than the decryption itself, so `seal` and `unseal` work on up to eight files at once, one SOPS process each. With an age plugin identity, such as a YubiKey, or a key from `SOPS_AGE_KEY_CMD`, they take one file at a time, so touch and PIN prompts never overlap. Set `GIT_SOPS_JOBS` to choose the number yourself: `1` when your key asks for something on every decryption in a way git-sops cannot tell, or when security software objects to several SOPS processes at once.

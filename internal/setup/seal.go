@@ -39,8 +39,24 @@ type sealReport struct {
 	changed, modified, kept, skipped []string
 	// unchanged files match their staged version; only their index stat data must be refreshed.
 	unchanged []string
-	// known vouches for the plaintext of unchanged files, so refreshing them does not decrypt again.
-	known *filter.Known
+	// known are unchanged files now holding plaintext, so refreshing them need not decrypt again.
+	known []knownFile
+}
+
+// knownFile is plaintext written to the working tree and the staged blob it decrypts from.
+type knownFile struct {
+	path        string
+	plain, blob []byte
+}
+
+// merge appends the report of other files.
+func (r *sealReport) merge(o *sealReport) {
+	r.changed = append(r.changed, o.changed...)
+	r.modified = append(r.modified, o.modified...)
+	r.kept = append(r.kept, o.kept...)
+	r.skipped = append(r.skipped, o.skipped...)
+	r.unchanged = append(r.unchanged, o.unchanged...)
+	r.known = append(r.known, o.known...)
 }
 
 func (e *Env) say(o SealOptions, format string, args ...any) {
@@ -218,10 +234,7 @@ func (e *Env) unsealFile(staged func(string) ([]byte, error), path string, r *se
 	r.changed = append(r.changed, path)
 	if index, err := staged(":" + path); err == nil && bytes.Equal(index, work) {
 		r.unchanged = append(r.unchanged, path)
-		if r.known == nil {
-			r.known = filter.NewKnown()
-		}
-		r.known.Add(path, plain, index)
+		r.known = append(r.known, knownFile{path, plain, index})
 	}
 	return nil
 }
@@ -257,10 +270,17 @@ func Seal(o Options, so SealOptions) error {
 	var r sealReport
 	blobs := e.Git.Blobs()
 	defer blobs.Close()
-	for _, path := range files {
-		if err := e.sealFile(blobs.Read, path, so.Auto, &r); err != nil {
-			return err
-		}
+	seal := func(staged func(string) ([]byte, error), path string, r *sealReport) error {
+		return e.sealFile(staged, path, so.Auto, r)
+	}
+	jobs := decryptJobs()
+	if so.Auto {
+		// A timed seal runs unattended, so speed matters little, and a hidden process starting
+		// many others to overwrite files looks most like ransomware to behavior monitors.
+		jobs = 1
+	}
+	if err := eachFile(files, jobs, blobs.Read, &r, seal); err != nil {
+		return err
 	}
 	e.refreshIndex(&r)
 
@@ -318,10 +338,8 @@ func Unseal(o Options, so SealOptions) error {
 	var r sealReport
 	blobs := e.Git.Blobs()
 	defer blobs.Close()
-	for _, path := range files {
-		if err := e.unsealFile(blobs.Read, path, &r); err != nil {
-			return err
-		}
+	if err := eachFile(files, decryptJobs(), blobs.Read, &r, e.unsealFile); err != nil {
+		return err
 	}
 	e.refreshIndex(&r)
 
@@ -554,9 +572,13 @@ func (e *Env) refreshIndex(r *sealReport) {
 		return
 	}
 	g := *e.Git
-	if r.known != nil {
+	if len(r.known) > 0 {
+		known := filter.NewKnown()
+		for _, f := range r.known {
+			known.Add(f.path, f.plain, f.blob)
+		}
 		// Without the hints the clean filter decrypts every staged blob again: slower, same result.
-		if env, remove, err := r.known.Write(); err == nil {
+		if env, remove, err := known.Write(); err == nil {
 			defer remove()
 			g.Env = slices.Concat(g.Env, env)
 		}

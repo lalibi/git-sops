@@ -47,6 +47,7 @@ These environment variables are stable:
 | --- | --- |
 | `GIT_SOPS_EDITOR` | Editor for `git-sops edit` |
 | `GIT_SOPS_TIMEOUT` | Time limit for each SOPS run |
+| `GIT_SOPS_JOBS` | How many files `seal` and `unseal` work on at once |
 | `GIT_SOPS_AGENT_SOCK` | Socket of the key agent |
 | `SOPS_AGE_KEY`, `SOPS_AGE_KEY_FILE` | The age key, as SOPS defines them |
 | `GITHUB_TOKEN`, `GH_TOKEN` | Token for GitHub API requests by `update` and `install-sops` |
