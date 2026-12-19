@@ -33,7 +33,9 @@ func runFilter(mode, path string) error {
 	if err != nil {
 		return err
 	}
-	out, err := new(filterSession).filter(mode, path, input)
+	s := new(filterSession)
+	defer s.close()
+	out, err := s.filter(mode, path, input)
 	if err != nil {
 		return err
 	}
@@ -51,6 +53,7 @@ func newFilterProcessCommand() *cobra.Command {
 		Hidden: true,
 		RunE: func(*cobra.Command, []string) error {
 			s := new(filterSession)
+			defer s.close()
 			return filter.Serve(os.Stdin, os.Stdout, s.filter, func(path string, err error) {
 				fmt.Fprintf(os.Stderr, "git-sops: %s: %v\n", path, err)
 			})
@@ -62,9 +65,15 @@ func newFilterProcessCommand() *cobra.Command {
 // Git runs filters in the worktree's top level.
 type filterSession struct {
 	client *sopsx.Client
-	git    *gitx.Git
+	staged *gitx.IndexBlobs
 	sealed *bool
 	known  *filter.Known
+}
+
+func (s *filterSession) close() {
+	if s.staged != nil {
+		s.staged.Close()
+	}
 }
 
 func (s *filterSession) filter(mode, path string, input []byte) ([]byte, error) {
@@ -100,14 +109,15 @@ func (s *filterSession) filter(mode, path string, input []byte) ([]byte, error) 
 	if mode == "smudge" {
 		return filter.Smudge(s.client, path, input)
 	}
-	if s.git == nil {
+	if s.staged == nil {
 		g, err := gitx.New("")
 		if err != nil {
 			return nil, err
 		}
-		s.git = g
+		// One git cat-file serves every file of the session, instead of one per file.
+		s.staged = g.IndexBlobs()
 	}
-	return filter.Clean(s.git, s.client, path, input)
+	return filter.Clean(s.staged.Read, s.client, path, input)
 }
 
 func sopsClient() (*sopsx.Client, error) {

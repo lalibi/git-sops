@@ -57,15 +57,16 @@ func Smudge(s *sopsx.Client, path string, input []byte) ([]byte, error) {
 // Clean turns working-tree plaintext into repository ciphertext. Ciphertext in the working tree
 // (a sealed worktree, or a file edited with a SOPS-aware editor) is stored as it is, after
 // checking it is encrypted for the policy's recipients: encrypting it again would wrap it twice.
-func Clean(g *gitx.Git, s *sopsx.Client, path string, input []byte) ([]byte, error) {
+// staged reads blobs such as ":path", as gitx.Git.Blob does.
+func Clean(staged func(spec string) ([]byte, error), s *sopsx.Client, path string, input []byte) ([]byte, error) {
 	if sopsx.LooksEncrypted(input) && s.IsEncrypted(path, input) {
-		return acceptCiphertext(g, s, path, input)
+		return acceptCiphertext(staged, s, path, input)
 	}
 
 	var indexBlob, current []byte
 	haveCurrent := false
 
-	if blob, err := g.Blob(":" + path); err == nil {
+	if blob, err := staged(":" + path); err == nil {
 		indexBlob = blob
 		// Decrypting tells ciphertext apart from plaintext that was committed
 		// before protection was enabled; both look identical to Git.
@@ -128,7 +129,7 @@ func Clean(g *gitx.Git, s *sopsx.Client, path string, input []byte) ([]byte, err
 	return out, nil
 }
 
-func acceptCiphertext(g *gitx.Git, s *sopsx.Client, path string, input []byte) ([]byte, error) {
+func acceptCiphertext(staged func(spec string) ([]byte, error), s *sopsx.Client, path string, input []byte) ([]byte, error) {
 	policy, err := config.ReadManaged(filepath.Join(s.Dir, ".sops.yaml"))
 	if err != nil {
 		return nil, err
@@ -148,8 +149,8 @@ func acceptCiphertext(g *gitx.Git, s *sopsx.Client, path string, input []byte) (
 		// Git re-cleans files whose timestamps match the index ("racily clean"), so a sealed copy
 		// still encrypted for the previous recipients reaches this point while add-recipient or
 		// remove-recipient is re-encrypting other files. It is not a change: keep the staged blob.
-		if staged, ok := sameAsStaged(g, s, path, input); ok {
-			return staged, nil
+		if blob, ok := sameAsStaged(staged, s, path, input); ok {
+			return blob, nil
 		}
 		return nil, fmt.Errorf("%q holds ciphertext for other recipients than .sops.yaml requires; run 'git-sops unseal %s' and stage it again", path, path)
 	}
@@ -158,8 +159,8 @@ func acceptCiphertext(g *gitx.Git, s *sopsx.Client, path string, input []byte) (
 
 // sameAsStaged reports whether input is the staged blob, or ciphertext of the same content,
 // and returns the staged blob.
-func sameAsStaged(g *gitx.Git, s *sopsx.Client, path string, input []byte) ([]byte, bool) {
-	staged, err := g.Blob(":" + path)
+func sameAsStaged(read func(spec string) ([]byte, error), s *sopsx.Client, path string, input []byte) ([]byte, bool) {
+	staged, err := read(":" + path)
 	if err != nil {
 		return nil, false
 	}
