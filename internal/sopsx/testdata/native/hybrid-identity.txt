@@ -1,0 +1,2 @@
+# Post-quantum test identity for hybrid.env.enc. It protects nothing else.
+AGE-SECRET-KEY-PQ-162GLNDNTUD4N7MZYYYPM5WH8RPYSM3PM4Y4LU3QQ2PNVF6V2HNFSCTVZRQ

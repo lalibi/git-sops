@@ -113,7 +113,7 @@ go test -count=1 -timeout 30m ./...
 
 The CLI tests create temporary repositories and use real Git and SOPS. Install both to run these tests. The mixed-version tests also use the local `v0.3.2` and `v0.5.1` Git tags. CI runs the suite on all three supported operating systems.
 
-Command and flag definitions live in `cmd/git-sops`. For filter and index behavior, start in `internal/filter`. For policy parsing, see `internal/config`. Clone setup, recipient changes, migration and history operations live in separate files under `internal/setup`. `internal/sopsx` runs the SOPS executable.
+Command and flag definitions live in `cmd/git-sops`. For filter and index behavior, start in `internal/filter`. For policy parsing, see `internal/config`. Clone setup, recipient changes, migration and history operations live in separate files under `internal/setup`. `internal/sopsx` runs the SOPS executable, and decrypts the common shapes of SOPS files itself.
 
 ## Release
 

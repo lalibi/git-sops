@@ -1,6 +1,6 @@
 # Security
 
-git-sops uses Git filters to call the SOPS executable. SOPS encrypts the content and wraps the file’s data key for its recipients. git-sops manages path selection, recipient configuration, local Git settings and index checks. Treat the Git and SOPS executables, their update channels, your local machine and the repository policy as trusted inputs.
+git-sops uses Git filters to call the SOPS executable. SOPS encrypts the content and wraps the file’s data key for its recipients. To save starting SOPS, git-sops decrypts age-encrypted binary and dotenv files itself, following the SOPS file format and checking the file’s MAC; it leaves every other file, and any file it cannot decrypt, to SOPS. git-sops manages path selection, recipient configuration, local Git settings and index checks. Treat the Git and SOPS executables, their update channels, your local machine and the repository policy as trusted inputs.
 
 ## What Git stores
 
@@ -11,7 +11,7 @@ git-sops uses Git filters to call the SOPS executable. SOPS encrypts the content
 
 ## What verification checks
 
-`git-sops verify` reads the Git index and checks staged filter attributes and SOPS file metadata. For a managed policy it also checks filter coverage. For a grouped policy it compares the age recipients recorded in each protected blob with the staged rule. These checks run without a private key. SOPS verifies the file’s integrity on decryption.
+`git-sops verify` reads the Git index and checks staged filter attributes and SOPS file metadata. For a managed policy it also checks filter coverage. For a grouped policy it compares the age recipients recorded in each protected blob with the staged rule. These checks run without a private key. Decryption, by SOPS or by git-sops, verifies the file’s integrity.
 
 A contributor who can change both policy files can change what is protected and who receives the keys. Review changes to `.gitattributes`, `.sops.yaml` and the CI workflow. Run the validator from a trusted installation in CI and use a required merge check if you need enforcement. The check covers the current index. Earlier commits, untracked files and secrets outside selected paths need separate review.
 
@@ -30,7 +30,7 @@ Binary scanning identifies included code. Reachability through the Git filters r
 
 Keep the age private identity outside the repository. When git-sops creates or imports a key, it restricts the key file to the current account before writing key material. Back up the identity securely and keep a recovery recipient where appropriate.
 
-By default the identity is a plaintext file: any program running as you can read it, and so can anyone with a copy of your profile. `git-sops key seal` encrypts it at rest with DPAPI (Windows) or a passphrase. A protected identity is handed to each SOPS process in its environment and is never written back to disk. An unlocked passphrase identity is held in memory by a key agent until its TTL ends. Any process running as the same user can query that agent, so a passphrase limits exposure in time, not against code already running as you. Only a hardware-backed age plugin protects against that. [Protecting your age identity](docs/key-protection.md)
+By default the identity is a plaintext file: any program running as you can read it, and so can anyone with a copy of your profile. `git-sops key seal` encrypts it at rest with DPAPI (Windows) or a passphrase. A protected identity is held in git-sops’s memory, handed to each SOPS process in its environment, and never written back to disk. An unlocked passphrase identity is held in memory by a key agent until its TTL ends. Any process running as the same user can query that agent, so a passphrase limits exposure in time, not against code already running as you. Only a hardware-backed age plugin protects against that. [Protecting your age identity](docs/key-protection.md)
 
 ## Reporting an issue
 

@@ -158,8 +158,13 @@ func (c *Client) Encrypt(path string, plain []byte) ([]byte, error) {
 		"--output-type", t.Encrypted)
 }
 
+// Decrypt returns the plaintext of encrypted, which belongs to path. It decrypts the shapes it
+// knows itself, as decryptNative describes, and starts SOPS for everything else.
 func (c *Client) Decrypt(path string, encrypted []byte) ([]byte, error) {
 	t := TypesFor(path)
+	if plain, ok := c.decryptInProcess(t, encrypted); ok {
+		return plain, nil
+	}
 	return c.runWithKey(encrypted,
 		"decrypt",
 		"--filename-override", path,
@@ -272,4 +277,21 @@ func Find() (string, error) {
 	}
 
 	return "", errors.New("sops was not found; run 'git-sops install-sops' or install it with your package manager")
+}
+
+// decryptInProcess decrypts without starting SOPS when decryptNative can, with the identities
+// SOPS would get. It reports false when SOPS must run, which then also reports any error.
+func (c *Client) decryptInProcess(t Types, encrypted []byte) ([]byte, bool) {
+	if os.Getenv(NativeDecryptEnv) == "0" {
+		return nil, false
+	}
+	env := os.Environ()
+	if c.Keys != nil {
+		var err error
+		if env, err = c.Keys.Environ(); err != nil {
+			return nil, false
+		}
+	}
+	plain, err := decryptNative(t, encrypted, env)
+	return plain, err == nil
 }

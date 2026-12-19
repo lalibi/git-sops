@@ -438,3 +438,9 @@ Each SOPS run is stopped after 5 minutes, so a SOPS waiting for a hardware key o
 ### Seal and unseal run several SOPS processes at once
 
 Starting SOPS takes far longer than the decryption itself, so `seal` and `unseal` work on up to eight files at once, one SOPS process each. With an age plugin identity, such as a YubiKey, or a key from `SOPS_AGE_KEY_CMD`, they take one file at a time, so touch and PIN prompts never overlap. Set `GIT_SOPS_JOBS` to choose the number yourself: `1` when your key asks for something on every decryption in a way git-sops cannot tell, or when security software objects to several SOPS processes at once.
+
+### git-sops decrypts some files without SOPS
+
+Starting SOPS costs about as much as everything else a Git command does for a file, so git-sops decrypts the most common files itself: binary and dotenv files encrypted for age recipients. It follows the SOPS 3.13 file format, checks the file's MAC as SOPS does, and prints the same plaintext byte for byte. Everything else goes to SOPS: JSON, YAML and INI files, key groups, comment encryption rules, metadata it does not know, age plugin identities such as a YubiKey, keys from `SOPS_AGE_KEY_CMD`, and any file it cannot decrypt, so SOPS reports the error. Encryption always uses SOPS.
+
+Set `GIT_SOPS_NATIVE_DECRYPT=0` to have SOPS decrypt every file, for example to rule git-sops out when a decrypted file looks wrong.

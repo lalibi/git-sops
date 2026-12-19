@@ -1,0 +1,2 @@
+# Test identity for the fixtures in this directory. It protects nothing else.
+AGE-SECRET-KEY-1L78RV3WAQQVUNSSHMQTVGKY2T4J6WFHGZQ8LF94AUZ9M2Y9REVVSF3X3R6
