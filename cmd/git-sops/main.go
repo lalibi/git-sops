@@ -19,6 +19,7 @@ var version = "dev"
 
 func main() {
 	err := newRootCommand().Execute()
+	closeFormatResolver()
 	if err == nil {
 		return
 	}

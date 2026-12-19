@@ -1,7 +1,6 @@
 package main
 
 import (
-	"bytes"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -18,73 +17,71 @@ import (
 const formatAttribute = "sops-format"
 
 // attrFormats answers sops-format lookups for one repository. It costs nothing until a format
-// is needed, and no Git process per file unless an attributes file mentions the setting.
+// is needed, and then one git check-attr process answers every file.
 type attrFormats struct {
 	repoPath string
 	once     sync.Once
-	g        *gitx.Git
+	attrs    *gitx.Attrs // nil outside a repository: extensions only, as for decrypt without Git
+	root     string
 
 	mu     sync.Mutex
 	cache  map[string]string
 	warned map[string]bool
 }
 
+// formats is the resolver of this command, kept so main can stop its Git process.
+var formats *attrFormats
+
 func installFormatResolver(repoPath string) {
-	a := &attrFormats{repoPath: repoPath, cache: map[string]string{}, warned: map[string]bool{}}
-	sopsx.FormatOf = a.format
+	formats = &attrFormats{repoPath: repoPath, cache: map[string]string{}, warned: map[string]bool{}}
+	sopsx.FormatOf = formats.format
+}
+
+// closeFormatResolver stops the resolver's Git process, if it started one.
+func closeFormatResolver() {
+	if formats == nil {
+		return
+	}
+	formats.mu.Lock()
+	defer formats.mu.Unlock()
+	if formats.attrs != nil {
+		formats.attrs.Close()
+	}
 }
 
 func (a *attrFormats) init() {
 	g, err := gitx.Open(a.repoPath)
 	if err != nil {
-		return // not in a repository: extensions only, as for decrypt without Git
+		return
 	}
-	if mentionsFormat(g) {
-		a.g = g
-	}
-}
-
-// mentionsFormat reports whether any attributes file of the repository sets sops-format.
-func mentionsFormat(g *gitx.Git) bool {
-	files, _ := g.ZList("ls-files", "-z", "--", ":(glob)**/.gitattributes")
-	paths := []string{filepath.Join(g.Dir, ".gitattributes")}
-	for _, f := range files {
-		paths = append(paths, filepath.Join(g.Dir, filepath.FromSlash(f)))
-	}
-	if info, err := g.GitPath("info/attributes"); err == nil {
-		paths = append(paths, info)
-	}
-	for _, p := range paths {
-		if data, err := os.ReadFile(p); err == nil && bytes.Contains(data, []byte(formatAttribute)) {
-			return true
-		}
-	}
-	return false
+	a.root, a.attrs = g.Dir, g.Attrs(formatAttribute)
 }
 
 func (a *attrFormats) format(path string) string {
+	a.mu.Lock()
+	defer a.mu.Unlock()
 	a.once.Do(a.init)
-	if a.g == nil {
+	if a.attrs == nil {
 		return ""
 	}
 	if filepath.IsAbs(path) {
-		rel, err := filepath.Rel(a.g.Dir, path)
-		if err != nil || strings.HasPrefix(rel, "..") {
+		rel, err := filepath.Rel(a.root, path)
+		if err != nil {
 			return ""
 		}
 		path = rel
 	}
 	path = filepath.ToSlash(path)
+	if path == ".." || strings.HasPrefix(path, "../") {
+		return "" // outside the repository, where check-attr would fail
+	}
 
-	a.mu.Lock()
-	defer a.mu.Unlock()
 	if v, ok := a.cache[path]; ok {
 		return v
 	}
-	attrs, _ := a.g.Attribute(formatAttribute, []string{path})
-	value := attrs[path]
+	value, _ := a.attrs.Get(path)
 	switch value {
-	case "unspecified", "unset", "set":
+	case "", "unspecified", "unset", "set":
 		value = ""
 	default:
 		if !slices.Contains(sopsx.Formats, value) {

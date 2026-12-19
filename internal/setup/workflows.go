@@ -50,7 +50,7 @@ func NewEnv(o Options) (*Env, error) {
 		return nil, err
 	}
 
-	version, err := g.Version()
+	version, err := g.CachedVersion()
 	if err != nil {
 		return nil, err
 	}

@@ -52,17 +52,21 @@ func (e *Env) say(o SealOptions, format string, args ...any) {
 // protectedWorkFiles lists tracked protected files, limited to paths (files or directories,
 // relative to the current directory). Unmerged files are reported separately.
 func (e *Env) protectedWorkFiles(paths []string) (files, unmerged []string, err error) {
-	all, err := e.protectedFiles()
+	// One listing with stages: "<mode> <object> <stage>\t<path>", where a stage other than 0
+	// marks an unresolved conflict.
+	entries, err := e.Git.ZList("ls-files", "-z", "--stage", ":(attr:filter=sops)")
 	if err != nil {
 		return nil, nil, err
 	}
-	conflicts, err := e.Git.ZList("ls-files", "-z", "--unmerged")
-	if err != nil {
-		return nil, nil, err
-	}
+	var all []string
 	conflicted := map[string]bool{}
-	for _, entry := range conflicts {
-		if _, path, ok := strings.Cut(entry, "\t"); ok {
+	for _, entry := range entries {
+		info, path, ok := strings.Cut(entry, "\t")
+		if !ok {
+			continue
+		}
+		all = append(all, path)
+		if fields := strings.Fields(info); len(fields) == 3 && fields[2] != "0" {
 			conflicted[path] = true
 		}
 	}

@@ -7,9 +7,11 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
+	"sync"
 )
 
 // MinimumVersion is required for config-based hooks (hook.<name>.command).
@@ -231,8 +233,27 @@ func Open(path string) (*Git, error) {
 	return g, nil
 }
 
+// toplevels remembers the roots ToplevelOf found in this process, by Git executable and
+// absolute path: one command often opens the same repository from several places.
+var toplevels sync.Map
+
 // ToplevelOf resolves the working-tree root containing path.
 func ToplevelOf(exe, path string) (string, error) {
+	key := ""
+	if abs, err := filepath.Abs(path); err == nil {
+		key = exe + "\x00" + abs
+		if root, ok := toplevels.Load(key); ok {
+			return root.(string), nil
+		}
+	}
+	root, err := toplevelOf(exe, path)
+	if err == nil && key != "" {
+		toplevels.Store(key, root)
+	}
+	return root, err
+}
+
+func toplevelOf(exe, path string) (string, error) {
 	cmd := exec.Command(exe, "-C", path, "rev-parse", "--show-toplevel")
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
