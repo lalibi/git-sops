@@ -114,6 +114,40 @@ func TestSealEncryptsUncommittedChangesWithoutLosingThem(t *testing.T) {
 	}
 }
 
+func TestSealTreatsReformattedPlaintextAsUnchanged(t *testing.T) {
+	s := newSandbox(t)
+	repo := protectedRepo(t, s)
+	s.git(repo, "commit", "-qm", "protect secrets")
+	// init leaves the plaintext as it was written; SOPS would write this JSON indented.
+	staged := s.git(repo, "cat-file", "blob", ":secrets/db.json")
+	assertCleanSeal := func(when string) {
+		t.Helper()
+		if got := read(t, filepath.Join(repo, "secrets", "db.json")); got != staged {
+			t.Fatalf("%s: reformatted plaintext must get the staged ciphertext back, got:\n%s", when, got)
+		}
+		assertClean(t, s, repo, when)
+	}
+
+	if out := s.mustGitSops(repo, "seal"); strings.Contains(out, "uncommitted changes") {
+		t.Fatalf("seal must not report formatting as a change:\n%s", out)
+	}
+	assertCleanSeal("after seal")
+
+	// A timed seal must not mistake formatting for an edit and leave the file unsealed.
+	s.mustGitSops(repo, "unseal")
+	write(t, filepath.Join(repo, "secrets", "db.json"), jsonSecret)
+	gitDir, err := sealstate.GitDir(repo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	write(t, filepath.Join(gitDir, "git-sops", "worktree.json"),
+		`{"state":"unsealed","since":"2026-01-01T00:00:00Z","deadline":"2026-01-01T01:00:00Z"}`)
+	if out := s.mustGitSops(repo, "status"); strings.Contains(out, "Left unsealed") {
+		t.Fatalf("a timed seal must seal reformatted plaintext:\n%s", out)
+	}
+	assertCleanSeal("after a timed seal")
+}
+
 func TestCleanRejectsCiphertextForOtherRecipients(t *testing.T) {
 	s := newSandbox(t)
 	_, clone := sealedClone(t, s)

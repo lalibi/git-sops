@@ -129,38 +129,59 @@ func (e *Env) sealFile(staged func(string) ([]byte, error), path string, auto bo
 	if bytes.Equal(work, index) || encrypted(e.Sops, path, work) {
 		return nil // already sealed
 	}
+	var current []byte // the staged plaintext, when this identity can decrypt it
+	haveCurrent := false
 	if encrypted(e.Sops, path, index) {
 		plain, err := e.Sops.Decrypt(path, index)
 		if _, noKey := errors.AsType[*sopsx.KeyError](err); noKey {
 			return err
 		}
 		if err == nil && bytes.Equal(plain, work) {
-			if err := e.writeWorkFile(path, index, 0o600); err != nil {
-				return err
-			}
-			r.changed = append(r.changed, path)
-			r.unchanged = append(r.unchanged, path)
-			return nil
+			return e.restoreStaged(path, index, r)
 		}
-		if err != nil {
-			if locked, policyErr := filter.Locked(e.Sops, path, index); policyErr != nil || !locked {
-				return fmt.Errorf("could not decrypt the staged version of '%s': %w", path, err)
-			}
+		if err == nil {
+			current, haveCurrent = plain, true
+		} else if locked, policyErr := filter.Locked(e.Sops, path, index); policyErr != nil || !locked {
+			return fmt.Errorf("could not decrypt the staged version of '%s': %w", path, err)
 		}
 	}
 	// The working file differs from what is staged (or nothing encrypted is staged yet).
+	var cipher []byte
+	haveCipher := false
+	if haveCurrent && sopsx.TypesFor(path).Plain != "binary" {
+		// SOPS re-serializes structured formats, and the clean filter compares what it would store:
+		// plaintext that differs from the staged content only in formatting is no change.
+		if cipher, err = e.Sops.Encrypt(path, work); err == nil {
+			haveCipher = true
+			if canonical, err := e.Sops.Decrypt(path, cipher); err == nil && bytes.Equal(canonical, current) {
+				return e.restoreStaged(path, index, r)
+			}
+		}
+	}
 	if auto {
 		r.kept = append(r.kept, path)
 		return nil
 	}
-	cipher, err := e.Sops.Encrypt(path, work)
-	if err != nil {
-		return fmt.Errorf("SOPS encrypt failed for '%s': %w", path, err)
+	if !haveCipher {
+		if cipher, err = e.Sops.Encrypt(path, work); err != nil {
+			return fmt.Errorf("SOPS encrypt failed for '%s': %w", path, err)
+		}
 	}
 	if err := e.writeWorkFile(path, cipher, 0o600); err != nil {
 		return err
 	}
 	r.modified = append(r.modified, path)
+	return nil
+}
+
+// restoreStaged puts the staged ciphertext back for content that has not changed, so Git sees
+// no change.
+func (e *Env) restoreStaged(path string, index []byte, r *sealReport) error {
+	if err := e.writeWorkFile(path, index, 0o600); err != nil {
+		return err
+	}
+	r.changed = append(r.changed, path)
+	r.unchanged = append(r.unchanged, path)
 	return nil
 }
 
