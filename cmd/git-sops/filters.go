@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"strings"
 
 	"github.com/lalibi/git-sops/internal/agekey"
@@ -142,6 +143,11 @@ func newTextconvCommand() *cobra.Command {
 			}
 
 			// Git passes a temporary file named <random>_<original name>, so the extension is kept.
+			// No sops-format attribute applies to that file outside the repository, so skip the lookup,
+			// which would start Git only to learn that. A worktree file comes as a relative path.
+			if filepath.IsAbs(args[0]) {
+				sopsx.FormatOf = nil
+			}
 			input, err := os.ReadFile(args[0])
 			if err != nil {
 				return err
