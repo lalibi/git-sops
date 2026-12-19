@@ -39,6 +39,8 @@ type sealReport struct {
 	changed, modified, kept, skipped []string
 	// unchanged files match their staged version; only their index stat data must be refreshed.
 	unchanged []string
+	// known vouches for the plaintext of unchanged files, so refreshing them does not decrypt again.
+	known *filter.Known
 }
 
 func (e *Env) say(o SealOptions, format string, args ...any) {
@@ -191,6 +193,10 @@ func (e *Env) unsealFile(staged func(string) ([]byte, error), path string, r *se
 	r.changed = append(r.changed, path)
 	if index, err := staged(":" + path); err == nil && bytes.Equal(index, work) {
 		r.unchanged = append(r.unchanged, path)
+		if r.known == nil {
+			r.known = filter.NewKnown()
+		}
+		r.known.Add(path, plain, index)
 	}
 	return nil
 }
@@ -522,8 +528,16 @@ func (e *Env) refreshIndex(r *sealReport) {
 	if len(r.unchanged) == 0 {
 		return
 	}
+	g := *e.Git
+	if r.known != nil {
+		// Without the hints the clean filter decrypts every staged blob again: slower, same result.
+		if env, remove, err := r.known.Write(); err == nil {
+			defer remove()
+			g.Env = slices.Concat(g.Env, env)
+		}
+	}
 	args := append([]string{"--literal-pathspecs", "add", "--"}, r.unchanged...)
-	if _, err := e.Git.Run(nil, args...); err != nil {
+	if _, err := g.Run(nil, args...); err != nil {
 		ui.Warnf("Could not refresh the index (%v); git status may list unchanged protected files until the next git add.", err)
 	}
 }

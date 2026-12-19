@@ -64,6 +64,7 @@ type filterSession struct {
 	client *sopsx.Client
 	git    *gitx.Git
 	sealed *bool
+	known  *filter.Known
 }
 
 func (s *filterSession) filter(mode, path string, input []byte) ([]byte, error) {
@@ -78,6 +79,15 @@ func (s *filterSession) filter(mode, path string, input []byte) ([]byte, error) 
 		}
 		if *s.sealed {
 			return input, nil // a sealed worktree keeps ciphertext on disk
+		}
+	}
+	if mode == "clean" {
+		if s.known == nil {
+			s.known = filter.LoadKnown()
+		}
+		// The git-sops command that runs this Git command has just decrypted input from this blob.
+		if blob, ok := s.known.Lookup(path, input); ok {
+			return blob, nil
 		}
 	}
 	if s.client == nil {

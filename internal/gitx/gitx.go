@@ -21,6 +21,8 @@ type Git struct {
 	Dir string
 	// IndexFile selects a private index while a repository operation holds Git's index lock.
 	IndexFile string
+	// Env adds variables to the environment of every invocation.
+	Env []string
 }
 
 type ExitError struct {
@@ -48,8 +50,11 @@ func New(dir string) (*Git, error) {
 func (g *Git) command(args ...string) *exec.Cmd {
 	cmd := exec.Command(g.Exe, args...)
 	cmd.Dir = g.Dir
+	if len(g.Env) > 0 || g.IndexFile != "" {
+		cmd.Env = append(os.Environ(), g.Env...)
+	}
 	if g.IndexFile != "" {
-		cmd.Env = append(os.Environ(), "GIT_INDEX_FILE="+g.IndexFile)
+		cmd.Env = append(cmd.Env, "GIT_INDEX_FILE="+g.IndexFile)
 	}
 	return cmd
 }
